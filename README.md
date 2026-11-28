@@ -7,6 +7,8 @@ An event-sourced, double-entry banking ledger in .NET 10. Every movement debits 
 
 Work in progress. The domain model, the event store (PostgreSQL or SQL Server), the command and query layer and the HTTP API are in place; the transactional outbox is next.
 
+![The back office: an account's balance and every event that produced it](docs/images/admin-account-history.png)
+
 ## Why
 
 In a lot of banking software the balance is a column that gets overwritten, and the audit trail is a separate table you hope is complete. When a number looks wrong, working out how it got there is slow and painful.
@@ -127,6 +129,14 @@ dotnet run --project src/LedgerCore.AppHost
 ```
 
 The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events` topic and its `audit` subscription, and the API once both are up, and opens the Aspire dashboard with their logs, traces and metrics. The API gets the same `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` it reads without Aspire, so nothing in it knows about the AppHost. Add `--Storage:Provider PostgreSql` to run the event store on PostgreSQL instead. It also starts Keycloak with a local `ledger` realm and the Blazor back office (`src/LedgerCore.Admin`), which only talks to the API. Sign in at http://localhost:5175 as `viewer` or `operator` (the password is the user name); `nobody` has no role and lands on the no-access page.
+
+![The accounts list in the back office, signed in as operator](docs/images/admin-accounts.png)
+
+The dashboard shows every resource the AppHost started, and one trace per request across the back office and the API. Opening an account page is one admin span with two API calls under it, the summary and then the history:
+
+![Aspire dashboard with SQL Server, the Service Bus emulator, Keycloak, the API and the back office running](docs/images/aspire-resources.png)
+
+![One trace: the back office page calling GET /accounts/{id} and GET /accounts/{id}/history on the API](docs/images/aspire-trace.png)
 
 ### With Docker Compose
 
