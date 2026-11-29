@@ -41,7 +41,9 @@ public static class ClientRateLimiting
 
     public static TBuilder WithClientRateLimit<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.RequireRateLimiting(PolicyName);
+        builder.RequireRateLimiting(PolicyName)
+            .WithMetadata(new ProducesResponseTypeMetadata(
+                StatusCodes.Status429TooManyRequests, typeof(ProblemDetails), ["application/problem+json"]));
 
     // the remote address until the API knows who is calling; behind a proxy it needs forwarded headers
     private static string ClientOf(HttpContext context) =>

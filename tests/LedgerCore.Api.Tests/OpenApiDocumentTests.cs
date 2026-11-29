@@ -21,10 +21,10 @@ public sealed class OpenApiDocumentTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("/accounts", "post", new[] { "201", "400", "409" })]
-    [InlineData("/accounts/{id}", "get", new[] { "200", "400", "404" })]
-    [InlineData("/accounts/{id}/deposits", "post", new[] { "200", "400", "404", "409", "422" })]
-    [InlineData("/accounts/{id}/withdrawals", "post", new[] { "200", "400", "404", "409", "422" })]
+    [InlineData("/accounts", "post", new[] { "201", "400", "409", "429" })]
+    [InlineData("/accounts/{id}", "get", new[] { "200", "400", "404", "429" })]
+    [InlineData("/accounts/{id}/deposits", "post", new[] { "200", "400", "404", "409", "422", "429" })]
+    [InlineData("/accounts/{id}/withdrawals", "post", new[] { "200", "400", "404", "409", "422", "429" })]
     public async Task Every_status_an_endpoint_can_answer_is_listed(string path, string method, string[] statuses)
     {
         using var document = await ReadDocumentAsync();
@@ -38,6 +38,7 @@ public sealed class OpenApiDocumentTests : IAsyncDisposable
     [InlineData("/accounts/{id}/withdrawals", "post", "409")]
     [InlineData("/accounts/{id}/deposits", "post", "422")]
     [InlineData("/accounts/{id}", "get", "404")]
+    [InlineData("/transfers", "post", "429")]
     public async Task Errors_are_documented_as_problem_json(string path, string method, string status)
     {
         using var document = await ReadDocumentAsync();
