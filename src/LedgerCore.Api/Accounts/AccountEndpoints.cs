@@ -1,5 +1,6 @@
 using LedgerCore.Api.Idempotency;
 using LedgerCore.Api.Problems;
+using LedgerCore.Api.RateLimiting;
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.Commands;
 using LedgerCore.Application.Queries;
@@ -16,7 +17,7 @@ internal static class AccountEndpoints
 
     public static IEndpointRouteBuilder MapAccounts(this IEndpointRouteBuilder routes)
     {
-        var accounts = routes.MapGroup("/accounts").WithTags("Accounts").WithIdempotencyKeys();
+        var accounts = routes.MapGroup("/accounts").WithTags("Accounts").WithIdempotencyKeys().WithClientRateLimit();
         accounts.MapPost("/", OpenAsync)
             .WithName("OpenAccount")
             .WithSummary("Open an account in one currency")
