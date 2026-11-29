@@ -3,6 +3,7 @@ using LedgerCore.Api.Messaging;
 using LedgerCore.Api.OpenApi;
 using LedgerCore.Api.Projections;
 using LedgerCore.Api.Problems;
+using LedgerCore.Api.RateLimiting;
 using LedgerCore.Api.Storage;
 using LedgerCore.Api.Transfers;
 using LedgerCore.Application.Accounts;
@@ -23,6 +24,7 @@ builder.AddServiceDefaults(LedgerTelemetry.SourceName);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 builder.Services.AddLedgerOpenApi();
+builder.Services.AddClientRateLimiting();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LedgerMetrics>();
 
@@ -46,6 +48,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRateLimiter();
 
 app.MapOpenApi();
 if (app.Environment.IsDevelopment())
