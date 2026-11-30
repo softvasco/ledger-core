@@ -12,7 +12,7 @@ namespace LedgerCore.Api.Tests.Observability;
 public sealed class ServiceDefaultsTests : IAsyncDisposable
 {
     private readonly List<Activity> _spans = [];
-    private readonly WebApplicationFactory<Program> _root = new();
+    private readonly LedgerApi _root = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public ServiceDefaultsTests() =>

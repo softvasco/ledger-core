@@ -1,6 +1,7 @@
 using LedgerCore.Api.Idempotency;
 using LedgerCore.Api.Problems;
 using LedgerCore.Api.RateLimiting;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.Commands;
 using LedgerCore.Application.Queries;
@@ -17,8 +18,9 @@ internal static class AccountEndpoints
 
     public static IEndpointRouteBuilder MapAccounts(this IEndpointRouteBuilder routes)
     {
-        var accounts = routes.MapGroup("/accounts").WithTags("Accounts").WithIdempotencyKeys().WithClientRateLimit();
+        var accounts = routes.MapGroup("/accounts").WithTags("Accounts").WithIdempotencyKeys().WithClientRateLimit().RequireRead();
         accounts.MapPost("/", OpenAsync)
+            .RequireWrite()
             .WithName("OpenAccount")
             .WithSummary("Open an account in one currency")
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -48,11 +50,13 @@ internal static class AccountEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         accounts.MapPost("/{id}/deposits", DepositAsync)
+            .RequireWrite()
             .WithName("Deposit")
             .WithSummary("Credit an account")
             .ProducesCommandProblems();
 
         accounts.MapPost("/{id}/withdrawals", WithdrawAsync)
+            .RequireWrite()
             .WithName("Withdraw")
             .WithSummary("Debit an account")
             .ProducesCommandProblems();

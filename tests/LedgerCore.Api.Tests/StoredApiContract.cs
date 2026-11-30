@@ -98,10 +98,11 @@ public abstract class StoredApiContract(string connectionString, string provider
         return (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account}", Token))!.Balance;
     }
 
-    private sealed class StoredApi(string connectionString, string provider) : WebApplicationFactory<Program>
+    private sealed class StoredApi(string connectionString, string provider) : LedgerApi
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            base.ConfigureWebHost(builder);
             builder.UseSetting("ConnectionStrings:Ledger", connectionString);
             builder.UseSetting("Storage:Provider", provider);
         }

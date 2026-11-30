@@ -53,10 +53,11 @@ public class MessagingSetupTests(ServiceBusEmulator emulator) : IClassFixture<Se
         await receiver.CompleteMessageAsync(received, Token);
     }
 
-    private sealed class Api(string? connectionString) : WebApplicationFactory<Program>
+    private sealed class Api(string? connectionString) : LedgerApi
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            base.ConfigureWebHost(builder);
             if (connectionString is not null)
             {
                 builder.UseSetting("ConnectionStrings:ServiceBus", connectionString);

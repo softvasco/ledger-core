@@ -73,7 +73,7 @@ public sealed class ProjectionAdminTests : IAsyncDisposable
     [Fact]
     public async Task Without_the_setting_the_admin_routes_do_not_exist()
     {
-        await using var plain = new WebApplicationFactory<Program>();
+        await using var plain = new LedgerApi();
 
         var response = await plain.CreateClient().PostAsync($"/admin/projections/{Summaries}/rebuild", null, Token);
 
@@ -113,9 +113,13 @@ public sealed class ProjectionAdminTests : IAsyncDisposable
         throw new TimeoutException("The rebuild was still running after 5 seconds.");
     }
 
-    private sealed class AdminApi : WebApplicationFactory<Program>
+    private sealed class AdminApi : LedgerApi
     {
-        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseSetting("Admin:Enabled", "true");
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseSetting("Admin:Enabled", "true");
+        }
     }
 
     private sealed record RebuildResult(string Projection, string State, int Applied, long Position, DateTimeOffset? FinishedAt);
