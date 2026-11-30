@@ -1,5 +1,6 @@
 using LedgerCore.Api.Idempotency;
 using LedgerCore.Domain.Accounts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
 namespace LedgerCore.Api.OpenApi;
@@ -15,6 +16,31 @@ internal static class OpenApiSetup
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Info.Title = "ledger-core API";
+                document.Components ??= new OpenApiComponents();
+                document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+                document.Components.SecuritySchemes[BearerScheme] = Bearer;
+                return Task.CompletedTask;
+            });
+
+            // 3.1 lets a bearer requirement name what it needs, so the policy goes there
+            options.AddOperationTransformer((operation, context, _) =>
+            {
+                var policies = context.Description.ActionDescriptor.EndpointMetadata
+                    .OfType<IAuthorizeData>()
+                    .Select(data => data.Policy)
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                if (policies.Count > 0)
+                {
+                    operation.Security ??= [];
+                    operation.Security.Add(new OpenApiSecurityRequirement
+                    {
+                        [new OpenApiSecuritySchemeReference(BearerScheme, context.Document)] = policies,
+                    });
+                }
+
                 return Task.CompletedTask;
             });
 
@@ -51,6 +77,17 @@ internal static class OpenApiSetup
                 return Task.CompletedTask;
             });
         });
+
+    private const string BearerScheme = "Bearer";
+
+    private static readonly OpenApiSecurityScheme Bearer = new()
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "An access token from the identity provider. Services ask for the ledger.read or ledger.write scope; "
+            + "people get the ledger-viewer or ledger-operator role.",
+    };
 
     private static readonly OpenApiParameter IdempotencyKey = new()
     {

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace LedgerCore.Api.Security;
@@ -52,11 +53,15 @@ public static class ApiAuthorization
 
     public static TBuilder RequireRead<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.RequireAuthorization(ReadPolicy);
+        builder.RequireAuthorization(ReadPolicy)
+            .WithMetadata(Problem(StatusCodes.Status401Unauthorized), Problem(StatusCodes.Status403Forbidden));
 
     public static TBuilder RequireWrite<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization(WritePolicy);
+
+    private static ProducesResponseTypeMetadata Problem(int status) =>
+        new(status, typeof(ProblemDetails), ["application/problem+json"]);
 
     // OAuth sends the granted scopes as one space-separated claim
     private static bool HasScope(ClaimsPrincipal user, string scope) =>

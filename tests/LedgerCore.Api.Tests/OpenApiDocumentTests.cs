@@ -21,10 +21,10 @@ public sealed class OpenApiDocumentTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("/accounts", "post", new[] { "201", "400", "409", "429" })]
-    [InlineData("/accounts/{id}", "get", new[] { "200", "400", "404", "429" })]
-    [InlineData("/accounts/{id}/deposits", "post", new[] { "200", "400", "404", "409", "422", "429" })]
-    [InlineData("/accounts/{id}/withdrawals", "post", new[] { "200", "400", "404", "409", "422", "429" })]
+    [InlineData("/accounts", "post", new[] { "201", "400", "401", "403", "409", "429" })]
+    [InlineData("/accounts/{id}", "get", new[] { "200", "400", "401", "403", "404", "429" })]
+    [InlineData("/accounts/{id}/deposits", "post", new[] { "200", "400", "401", "403", "404", "409", "422", "429" })]
+    [InlineData("/accounts/{id}/withdrawals", "post", new[] { "200", "400", "401", "403", "404", "409", "422", "429" })]
     public async Task Every_status_an_endpoint_can_answer_is_listed(string path, string method, string[] statuses)
     {
         using var document = await ReadDocumentAsync();
@@ -39,6 +39,8 @@ public sealed class OpenApiDocumentTests : IAsyncDisposable
     [InlineData("/accounts/{id}/deposits", "post", "422")]
     [InlineData("/accounts/{id}", "get", "404")]
     [InlineData("/transfers", "post", "429")]
+    [InlineData("/transfers/{id}", "get", "401")]
+    [InlineData("/accounts", "post", "403")]
     public async Task Errors_are_documented_as_problem_json(string path, string method, string status)
     {
         using var document = await ReadDocumentAsync();
@@ -46,6 +48,31 @@ public sealed class OpenApiDocumentTests : IAsyncDisposable
         var content = Operation(document, path, method).GetProperty("responses").GetProperty(status).GetProperty("content");
 
         Assert.True(content.TryGetProperty("application/problem+json", out _));
+    }
+
+    [Fact]
+    public async Task The_document_declares_a_bearer_scheme()
+    {
+        using var document = await ReadDocumentAsync();
+
+        var bearer = document.RootElement.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+
+        Assert.Equal("http", bearer.GetProperty("type").GetString());
+        Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
+    }
+
+    [Theory]
+    [InlineData("/accounts", "post", new[] { "ledger.read", "ledger.write" })]
+    [InlineData("/accounts/{id}", "get", new[] { "ledger.read" })]
+    [InlineData("/transfers", "post", new[] { "ledger.read", "ledger.write" })]
+    public async Task Each_operation_names_the_policies_its_token_must_meet(string path, string method, string[] policies)
+    {
+        using var document = await ReadDocumentAsync();
+
+        var requirement = Operation(document, path, method).GetProperty("security").EnumerateArray().Single();
+        var needed = requirement.GetProperty("Bearer").EnumerateArray().Select(p => p.GetString()).Order(StringComparer.Ordinal);
+
+        Assert.Equal(policies, needed);
     }
 
     [Fact]
