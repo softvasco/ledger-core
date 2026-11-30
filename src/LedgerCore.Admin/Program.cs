@@ -8,7 +8,10 @@ builder.AddServiceDefaults();
 builder.Services.AddServiceDiscovery();
 
 // "api" is the resource name in the AppHost; service discovery turns it into the API's address
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<OperatorTokenHandler>();
 builder.Services.AddHttpClient<LedgerApiClient>(client => client.BaseAddress = new Uri("https+http://api"))
+    .AddHttpMessageHandler<OperatorTokenHandler>()
     .AddServiceDiscovery();
 
 builder.Services.AddBackOfficeAuthentication(builder.Configuration);

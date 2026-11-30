@@ -41,7 +41,8 @@ public static class BackOfficeAuthentication
                 options.RequireHttpsMetadata = settings.RequireHttpsMetadata;
                 options.ResponseType = "code";
                 options.UsePkce = true;
-                options.SaveTokens = false;
+                // the access token rides in the auth cookie so API calls can go out as the operator
+                options.SaveTokens = true;
                 options.GetClaimsFromUserInfoEndpoint = false;
 
                 // keep the provider's claim names, so "roles" stays "roles" instead of a schema URI
