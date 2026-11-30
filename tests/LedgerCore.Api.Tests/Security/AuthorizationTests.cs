@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using LedgerCore.Api.Accounts;
 using LedgerCore.Api.Security;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -89,7 +90,10 @@ public sealed class AuthorizationTests : IAsyncDisposable
     [Fact]
     public void Every_route_outside_health_and_the_api_docs_asks_for_a_policy()
     {
-        var routes = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
+        using var withAdmin = _api.WithWebHostBuilder(host => host.UseSetting("Admin:Enabled", "true"));
+        var routes = withAdmin.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
+
+        Assert.Contains(routes, route => route.RoutePattern.RawText?.StartsWith("/admin/", StringComparison.Ordinal) == true);
 
         var open = routes
             .Where(route => route.Metadata.GetMetadata<IAuthorizeData>() is null)

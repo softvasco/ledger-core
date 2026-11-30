@@ -10,6 +10,7 @@ public static class ApiAuthorization
 {
     public const string ReadPolicy = "ledger.read";
     public const string WritePolicy = "ledger.write";
+    public const string OperatorPolicy = "ledger.operate";
 
     public const string ReadScope = "ledger.read";
     public const string WriteScope = "ledger.write";
@@ -46,7 +47,8 @@ public static class ApiAuthorization
                 HasScope(context.User, ReadScope) || HasScope(context.User, WriteScope)
                 || context.User.IsInRole(ViewerRole) || context.User.IsInRole(OperatorRole)))
             .AddPolicy(WritePolicy, policy => policy.RequireAssertion(context =>
-                HasScope(context.User, WriteScope) || context.User.IsInRole(OperatorRole)));
+                HasScope(context.User, WriteScope) || context.User.IsInRole(OperatorRole)))
+            .AddPolicy(OperatorPolicy, policy => policy.RequireRole(OperatorRole));
 
         return services;
     }
@@ -59,6 +61,12 @@ public static class ApiAuthorization
     public static TBuilder RequireWrite<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization(WritePolicy);
+
+    // rebuilding read models is a job for a person on call, so no service scope grants it
+    public static TBuilder RequireOperator<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(OperatorPolicy)
+            .WithMetadata(Problem(StatusCodes.Status401Unauthorized), Problem(StatusCodes.Status403Forbidden));
 
     private static ProducesResponseTypeMetadata Problem(int status) =>
         new(status, typeof(ProblemDetails), ["application/problem+json"]);

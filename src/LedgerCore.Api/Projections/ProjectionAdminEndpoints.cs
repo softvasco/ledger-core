@@ -1,4 +1,5 @@
 using LedgerCore.Api.Problems;
+using LedgerCore.Api.Security;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace LedgerCore.Api.Projections;
@@ -11,7 +12,7 @@ internal static class ProjectionAdminEndpoints
 
     private const string GetRebuildRoute = "GetProjectionRebuild";
 
-    /// <summary>Maps the routes only when Admin:Enabled is true; nothing guards them yet.</summary>
+    /// <summary>Maps the routes only when Admin:Enabled is true, and only for operators.</summary>
     public static IEndpointRouteBuilder MapProjectionAdmin(this IEndpointRouteBuilder routes, IConfiguration configuration)
     {
         if (!configuration.GetValue<bool>(EnabledSetting))
@@ -19,7 +20,7 @@ internal static class ProjectionAdminEndpoints
             return routes;
         }
 
-        var projections = routes.MapGroup("/admin/projections").WithTags("Admin");
+        var projections = routes.MapGroup("/admin/projections").WithTags("Admin").RequireOperator();
         projections.MapGet("/", List)
             .WithName("ListProjections")
             .WithSummary("List the projections and the last rebuild of each");

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LedgerCore.Api.Accounts;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.Projections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -68,6 +69,19 @@ public sealed class ProjectionAdminTests : IAsyncDisposable
         var response = await _client.GetAsync($"/admin/projections/{Summaries}/rebuild", Token);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(ApiAuthorization.WriteScope, null)]
+    [InlineData(null, ApiAuthorization.ViewerRole)]
+    public async Task Only_an_operator_can_start_a_rebuild(string? scope, string? roles)
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = LedgerApi.Caller(scope, roles);
+
+        var response = await client.PostAsync($"/admin/projections/{Summaries}/rebuild", null, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
