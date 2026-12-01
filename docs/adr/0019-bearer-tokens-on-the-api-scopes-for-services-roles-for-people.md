@@ -34,6 +34,7 @@ Two kinds of caller will use the API. People come through the back office, and t
 ## Consequences
 
 - Tests run the real pipeline behind a test authentication scheme. Every test client is an operator unless the test sets a different caller, so only the authorization tests had to say who is calling.
-- Keycloak access tokens last five minutes by default, and the back office doesn't refresh them yet. Until it uses the refresh token, an operator who stays on the back office longer than that gets errors from the API and has to sign in again.
+- Keycloak access tokens last five minutes by default. The back office checks the saved token each time it reads the auth cookie and, within 30 seconds of expiry, trades the refresh token for a new one and rewrites the cookie. If the provider refuses (session ended, refresh token revoked), the operator is signed out and sent back to sign in, instead of getting 401s from the API.
+- Two requests that refresh at the same moment both call the token endpoint. Keycloak accepts that by default; with refresh token rotation and reuse detection turned on, the second call would end the session.
 - Behind a reverse proxy the issuer the API sees has to match the one in the token, the same as for the back office.
 - mcp-kit needs a client-credentials client with the `ledger.read` and `ledger.write` scopes before its tools can call the API again.

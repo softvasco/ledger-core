@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LedgerCore.Admin;
 
@@ -32,6 +33,8 @@ public static class BackOfficeAuthentication
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 options.SlidingExpiration = true;
+                options.Events.OnValidatePrincipal = context =>
+                    context.HttpContext.RequestServices.GetRequiredService<AccessTokenRefresher>().ValidateAsync(context);
             })
             .AddOpenIdConnect(options =>
             {
@@ -56,6 +59,8 @@ public static class BackOfficeAuthentication
             .AddPolicy(BackOfficePolicies.Operator, policy => policy.RequireRole(BackOfficeRoles.Operator))
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<AccessTokenRefresher>();
         services.AddCascadingAuthenticationState();
         return services;
     }
