@@ -85,6 +85,7 @@ public sealed class AuthorizationTests : IAsyncDisposable
         var response = await client.GetAsync(AccountsPage, Token);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
