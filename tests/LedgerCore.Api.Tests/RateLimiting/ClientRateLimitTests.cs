@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LedgerCore.Api.RateLimiting;
+using LedgerCore.Api.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -50,6 +51,32 @@ public sealed class ClientRateLimitTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Two_callers_behind_one_address_each_get_their_own_window()
+    {
+        using var busy = _api.ClientFrom(FirstClient, subject: "billing-service");
+        using var quiet = _api.ClientFrom(FirstClient, subject: "reporting-service");
+
+        for (var i = 0; i < 3; i++)
+        {
+            await busy.GetAsync(AccountsPage, Token);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await quiet.GetAsync(AccountsPage, Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task One_caller_spread_over_two_addresses_shares_one_window()
+    {
+        using var first = _api.ClientFrom(FirstClient, subject: "billing-service");
+        using var second = _api.ClientFrom(SecondClient, subject: "billing-service");
+
+        await first.GetAsync(AccountsPage, Token);
+        await first.GetAsync(AccountsPage, Token);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await second.GetAsync(AccountsPage, Token)).StatusCode);
+    }
+
+    [Fact]
     public async Task Health_checks_are_never_limited()
     {
         using var client = _api.ClientFrom(FirstClient);
@@ -68,10 +95,15 @@ public sealed class ClientRateLimitTests : IAsyncDisposable
     {
         private const string ClientAddressHeader = "X-Test-Client-Address";
 
-        public HttpClient ClientFrom(string address)
+        public HttpClient ClientFrom(string address, string? subject = null)
         {
             var client = CreateClient();
             client.DefaultRequestHeaders.Add(ClientAddressHeader, address);
+            if (subject is not null)
+            {
+                client.DefaultRequestHeaders.Authorization = Caller(roles: ApiAuthorization.OperatorRole, subject: subject);
+            }
+
             return client;
         }
 

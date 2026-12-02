@@ -14,6 +14,7 @@ public static class ClientRateLimiting
     public const string RateLimitedCode = "rate_limited";
 
     private const string UnknownClient = "unknown";
+    private const string SubjectClaim = "sub";
 
     public static IServiceCollection AddClientRateLimiting(this IServiceCollection services)
     {
@@ -45,9 +46,12 @@ public static class ClientRateLimiting
             .WithMetadata(new ProducesResponseTypeMetadata(
                 StatusCodes.Status429TooManyRequests, typeof(ProblemDetails), ["application/problem+json"]));
 
-    // the remote address until the API knows who is calling; behind a proxy it needs forwarded headers
+    // the token's subject, so callers behind one proxy or NAT don't share a window;
+    // anonymous requests fall back to the address, which behind a proxy needs forwarded headers
     private static string ClientOf(HttpContext context) =>
-        context.Connection.RemoteIpAddress?.ToString() ?? UnknownClient;
+        context.User.FindFirst(SubjectClaim)?.Value is { Length: > 0 } subject
+            ? $"caller:{subject}"
+            : $"address:{context.Connection.RemoteIpAddress?.ToString() ?? UnknownClient}";
 
     private static async ValueTask WriteProblemAsync(OnRejectedContext rejected, CancellationToken cancellationToken)
     {

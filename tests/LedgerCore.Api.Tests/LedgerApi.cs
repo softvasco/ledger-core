@@ -15,8 +15,8 @@ namespace LedgerCore.Api.Tests;
 /// <summary>The API behind a test sign-in; clients are operators by default.</summary>
 public class LedgerApi : WebApplicationFactory<Program>
 {
-    public static AuthenticationHeaderValue Caller(string? scope = null, string? roles = null) =>
-        new(TestCaller.SchemeName, $"{ApiAuthorization.ScopeClaim}={scope};{ApiAuthorization.RolesClaim}={roles}");
+    public static AuthenticationHeaderValue Caller(string? scope = null, string? roles = null, string? subject = null) =>
+        new(TestCaller.SchemeName, $"{ApiAuthorization.ScopeClaim}={scope};{ApiAuthorization.RolesClaim}={roles};sub={subject}");
 
     public static AuthenticationHeaderValue Operator { get; } = Caller(roles: ApiAuthorization.OperatorRole);
 

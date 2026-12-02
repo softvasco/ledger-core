@@ -50,8 +50,10 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseRateLimiter();
 app.UseAuthentication();
+
+// after authentication so the limit can key on the caller, before authorization so 401s count too
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapOpenApi();
