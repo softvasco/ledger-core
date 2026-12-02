@@ -12,7 +12,7 @@ namespace LedgerCore.Api.Tests;
 
 public sealed class ProblemResponseTests : IAsyncDisposable
 {
-    private readonly WebApplicationFactory<Program> _factory = new();
+    private readonly LedgerApi _factory = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

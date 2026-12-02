@@ -14,7 +14,7 @@ public sealed class TransferEndpointTests : IAsyncDisposable
 {
     private const string SomeIban = "PT50 0002 0123 1234 5678 9015 4";
 
-    private readonly WebApplicationFactory<Program> _factory = new();
+    private readonly LedgerApi _factory = new();
     private readonly HttpClient _client;
 
     public TransferEndpointTests() => _client = _factory.CreateClient();

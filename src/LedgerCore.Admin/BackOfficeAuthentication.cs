@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LedgerCore.Admin;
 
@@ -32,6 +33,8 @@ public static class BackOfficeAuthentication
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 options.SlidingExpiration = true;
+                options.Events.OnValidatePrincipal = context =>
+                    context.HttpContext.RequestServices.GetRequiredService<AccessTokenRefresher>().ValidateAsync(context);
             })
             .AddOpenIdConnect(options =>
             {
@@ -41,7 +44,8 @@ public static class BackOfficeAuthentication
                 options.RequireHttpsMetadata = settings.RequireHttpsMetadata;
                 options.ResponseType = "code";
                 options.UsePkce = true;
-                options.SaveTokens = false;
+                // the access token rides in the auth cookie so API calls can go out as the operator
+                options.SaveTokens = true;
                 options.GetClaimsFromUserInfoEndpoint = false;
 
                 // keep the provider's claim names, so "roles" stays "roles" instead of a schema URI
@@ -55,6 +59,8 @@ public static class BackOfficeAuthentication
             .AddPolicy(BackOfficePolicies.Operator, policy => policy.RequireRole(BackOfficeRoles.Operator))
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<AccessTokenRefresher>();
         services.AddCascadingAuthenticationState();
         return services;
     }

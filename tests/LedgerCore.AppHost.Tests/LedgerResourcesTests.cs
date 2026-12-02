@@ -98,6 +98,17 @@ public class LedgerResourcesTests
     }
 
     [Fact]
+    public async Task The_api_checks_tokens_from_the_same_realm_for_its_own_audience()
+    {
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
+
+        Assert.Contains("keycloak", Api(builder).Annotations.OfType<WaitAnnotation>().Select(w => w.Resource.Name));
+        Assert.Equal("{keycloak.bindings.http.url}/realms/ledger", await Environment(builder, "Auth__Authority"));
+        Assert.Equal(LedgerResources.ApiAudience, await Environment(builder, "Auth__Audience"));
+        Assert.Single(builder.Resources.OfType<KeycloakResource>());
+    }
+
+    [Fact]
     public async Task The_realm_file_gives_the_admin_client_and_the_roles_the_pages_check()
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
@@ -107,14 +118,40 @@ public class LedgerResourcesTests
 
         var root = realm.RootElement;
         Assert.Equal(LedgerResources.Realm, root.GetProperty("realm").GetString());
-        var client = root.GetProperty("clients").EnumerateArray().Single();
-        Assert.Equal(LedgerResources.AdminClientId, client.GetProperty("clientId").GetString());
+        var client = Client(root, LedgerResources.AdminClientId);
         Assert.Contains("http://localhost:5175/signin-oidc", client.GetProperty("redirectUris").EnumerateArray().Select(u => u.GetString()));
-        Assert.Contains(client.GetProperty("protocolMappers").EnumerateArray(), m => m.GetProperty("config").GetProperty("claim.name").GetString() == "roles");
+        Assert.Contains(
+            client.GetProperty("protocolMappers").EnumerateArray(),
+            m => m.GetProperty("config").TryGetProperty("claim.name", out var claim) && claim.GetString() == "roles");
+        Assert.Contains(
+            client.GetProperty("protocolMappers").EnumerateArray(),
+            m => m.GetProperty("config").TryGetProperty("included.custom.audience", out var audience) && audience.GetString() == LedgerResources.ApiAudience);
         Assert.Equal(
             ["ledger-operator", "ledger-viewer"],
             root.GetProperty("roles").GetProperty("realm").EnumerateArray().Select(r => r.GetProperty("name").GetString()).Order());
     }
+
+    [Fact]
+    public async Task The_realm_file_has_a_local_service_client_that_gets_operator_tokens_for_the_api()
+    {
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
+        var file = Path.Combine(builder.AppHostDirectory, "keycloak", "ledger-realm.json");
+
+        using var realm = JsonDocument.Parse(await File.ReadAllTextAsync(file, Token));
+
+        var client = Client(realm.RootElement, "ledger-dev");
+        Assert.True(client.GetProperty("serviceAccountsEnabled").GetBoolean());
+        Assert.False(client.GetProperty("standardFlowEnabled").GetBoolean());
+        Assert.Contains(
+            client.GetProperty("protocolMappers").EnumerateArray(),
+            m => m.GetProperty("config").TryGetProperty("included.custom.audience", out var audience) && audience.GetString() == LedgerResources.ApiAudience);
+        var account = realm.RootElement.GetProperty("users").EnumerateArray()
+            .Single(u => u.TryGetProperty("serviceAccountClientId", out var id) && id.GetString() == "ledger-dev");
+        Assert.Equal(["ledger-operator"], account.GetProperty("realmRoles").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    private static JsonElement Client(JsonElement realm, string clientId) =>
+        realm.GetProperty("clients").EnumerateArray().Single(c => c.GetProperty("clientId").GetString() == clientId);
 
     private static ProjectResource Api(IDistributedApplicationTestingBuilder builder) =>
         builder.Resources.OfType<ProjectResource>().Single(r => r.Name == "api");

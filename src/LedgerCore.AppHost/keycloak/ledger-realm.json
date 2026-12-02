@@ -24,6 +24,16 @@
       },
       "protocolMappers": [
         {
+          "name": "ledger api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ledger-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
           "name": "realm roles as roles",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-usermodel-realm-role-mapper",
@@ -37,9 +47,50 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "ledger-dev",
+      "name": "local scripts and the .http file",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "ledger-dev",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "ledger api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ledger-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm roles as roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
+    {
+      "username": "service-account-ledger-dev",
+      "enabled": true,
+      "serviceAccountClientId": "ledger-dev",
+      "realmRoles": ["ledger-operator"]
+    },
     {
       "username": "viewer",
       "enabled": true,

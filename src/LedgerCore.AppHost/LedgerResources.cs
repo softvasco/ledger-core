@@ -11,8 +11,17 @@ public static class LedgerResources
     public const string PostgreSql = "PostgreSql";
     public const string Realm = "ledger";
     public const string AdminClientId = "ledger-admin";
+    public const string ApiAudience = "ledger-api";
 
-    public static IResourceBuilder<ProjectResource> AddLedger(this IDistributedApplicationBuilder builder)
+    // local realm: a viewer, an operator and a user with no role
+    public static IResourceBuilder<KeycloakResource> AddIdentity(this IDistributedApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddKeycloak("keycloak").WithRealmImport("./keycloak");
+    }
+
+    public static IResourceBuilder<ProjectResource> AddLedger(
+        this IDistributedApplicationBuilder builder, IResourceBuilder<KeycloakResource> keycloak)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -35,25 +44,30 @@ public static class LedgerResources
             .WaitFor(database)
             .WithReference(bus, "ServiceBus")
             .WaitFor(bus)
+            .WaitFor(keycloak)
+            .WithEnvironment("Auth__Authority", RealmUrl(keycloak))
+            .WithEnvironment("Auth__Audience", ApiAudience)
+            .WithEnvironment("Auth__RequireHttpsMetadata", "false")
             .WithExternalHttpEndpoints();
     }
 
     public static IResourceBuilder<ProjectResource> AddBackOffice(
-        this IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api)
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<ProjectResource> api,
+        IResourceBuilder<KeycloakResource> keycloak)
     {
         ArgumentNullException.ThrowIfNull(builder);
-
-        // local realm: a viewer, an operator and a user with no role; the admin only gets the issuer
-        var keycloak = builder.AddKeycloak("keycloak")
-            .WithRealmImport("./keycloak");
 
         return builder.AddProject<Projects.LedgerCore_Admin>("admin")
             .WithReference(api)
             .WaitFor(api)
             .WaitFor(keycloak)
-            .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{Realm}"))
+            .WithEnvironment("Oidc__Authority", RealmUrl(keycloak))
             .WithEnvironment("Oidc__ClientId", AdminClientId)
             .WithEnvironment("Oidc__RequireHttpsMetadata", "false")
             .WithExternalHttpEndpoints();
     }
+
+    private static ReferenceExpression RealmUrl(IResourceBuilder<KeycloakResource> keycloak) =>
+        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{Realm}");
 }

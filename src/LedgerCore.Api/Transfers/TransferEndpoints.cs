@@ -2,6 +2,7 @@ using LedgerCore.Api.Accounts;
 using LedgerCore.Api.Idempotency;
 using LedgerCore.Api.Problems;
 using LedgerCore.Api.RateLimiting;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.Commands;
 using LedgerCore.Application.Queries;
 using LedgerCore.Application.Transfers;
@@ -19,8 +20,9 @@ internal static class TransferEndpoints
 
     public static IEndpointRouteBuilder MapTransfers(this IEndpointRouteBuilder routes)
     {
-        var transfers = routes.MapGroup("/transfers").WithTags("Transfers").WithIdempotencyKeys().WithClientRateLimit();
+        var transfers = routes.MapGroup("/transfers").WithTags("Transfers").WithIdempotencyKeys().WithClientRateLimit().RequireRead();
         transfers.MapPost("/", StartAsync)
+            .RequireWrite()
             .WithName("StartTransfer")
             .WithSummary("Move money from one account to another")
             .ProducesProblem(StatusCodes.Status404NotFound)

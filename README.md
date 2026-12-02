@@ -36,10 +36,11 @@ Done:
 - `GET /accounts?page=2&pageSize=25`: accounts ordered by IBAN with the total. This one uses page numbers instead of a cursor, because the back office shows "page 2 of 7" and there are far fewer accounts than statement lines.
 - `GET /accounts/{id}/history`: every event stored for the account, oldest first, with the same version cursor. It reads the event stream itself, not a read model, so an audit view never shows something the projection made up or hasn't reached yet.
 - A Blazor back office (`src/LedgerCore.Admin`) that reads everything through the API: the account list a page at a time, and a page per account with its balance and the event timeline. The pages render statically on the server with paging in the query string ([ADR-0017](docs/adr/0017-static-server-rendering-for-the-back-office.md)), and they have bUnit tests against a fake HTTP handler, so they run without the API. Operators sign in through OpenID Connect and the pages check a `roles` claim (`ledger-viewer` or `ledger-operator`), so Keycloak and Entra ID work the same way ([ADR-0018](docs/adr/0018-oidc-sign-in-for-the-back-office.md)).
+- Bearer tokens on every route under `/accounts` and `/transfers`. Services get scopes (`ledger.read`, `ledger.write`) and people get roles (`ledger-viewer`, `ledger-operator`), and three policies accept either; only an operator can rebuild a read model. The back office forwards the operator's access token and swaps it for a new one shortly before it expires, so a five-minute token doesn't turn into 401s halfway through a page ([ADR-0019](docs/adr/0019-bearer-tokens-on-the-api-scopes-for-services-roles-for-people.md)). A test walks every mapped route and fails if one has no policy.
 - Account endpoints on a minimal API. Every error is an RFC 9457 problem with a stable `code` to branch on, for example a 409 with `account.insufficient_funds` when a withdrawal is more than the balance ([ADR-0008](docs/adr/0008-problem-details-for-every-error.md)).
 - An OpenAPI 3.1 document at `/openapi/v1.json` that lists every status an endpoint can answer, and a Scalar UI at `/scalar` in development.
 - `Idempotency-Key` on every POST: a retry gets the stored response back, the same key with another body is a 422 ([ADR-0009](docs/adr/0009-idempotency-keys-for-post.md)). It is an endpoint filter, so callers that run the endpoint in-process get it too ([ADR-0010](docs/adr/0010-idempotency-as-an-endpoint-filter.md)).
-- A fixed-window rate limit per client on `/accounts` and `/transfers`, from the built-in middleware. Over the limit is a 429 problem with `code` `rate_limited` and a `Retry-After` header; the limits come from `RateLimiting:PermitLimit` and `RateLimiting:Window` (600 a minute by default). The client is the remote address for now, so behind a proxy it needs forwarded headers, and it becomes the caller's identity once the API has scopes. Health checks are never limited.
+- A fixed-window rate limit per client on `/accounts` and `/transfers`, from the built-in middleware. Over the limit is a 429 problem with `code` `rate_limited` and a `Retry-After` header; the limits come from `RateLimiting:PermitLimit` and `RateLimiting:Window` (600 a minute by default). The client is the remote address for now, so behind a proxy it needs forwarded headers, and keying it by the caller in the token instead is the next step now that every call carries one. Health checks are never limited.
 - Transfers between accounts run as a process manager over the two account streams: debit the source, credit the destination, and give the money back if the destination refuses ([ADR-0011](docs/adr/0011-transfers-as-a-process-manager.md)). `POST /transfers` answers 201 with the final status, or the refusing account's problem plus a `transferId` to read it back from `GET /transfers/{id}`. A retry with the same `Idempotency-Key` gets the first answer and moves the money once.
 - Telemetry from `LedgerCore.ServiceDefaults`: OpenTelemetry traces, metrics and logs for ASP.NET Core, HttpClient, the runtime and every command (`LedgerCore.Application` spans), sent over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `/health` runs every check, `/alive` only the liveness one, and neither shows up in traces.
 - Ledger metrics on the `LedgerCore.Application` meter: `ledger.transfers` counts transfers that reached a final status, tagged `completed`, `failed` or `compensated`, so its rate is transfers per second; `ledger.projection.lag` is the time in seconds from an event occurring to a read model applying it, tagged with the projection. A rebuild records no lag, because the events it replays are old by design.
@@ -48,7 +49,6 @@ Done:
 Coming next:
 - Transactional outbox (built on outbox-kit), then Azure Service Bus.
 - Outbox lag next to the other metrics once events go out.
-- Scopes and roles on the API itself.
 
 ## Architecture
 
@@ -118,10 +118,20 @@ Each arrow is one event on the transfer's own stream, saved before the next step
 ```bash
 dotnet build
 dotnet test
+docker run -d -p 8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+  -v "$PWD/src/LedgerCore.AppHost/keycloak:/opt/keycloak/data/import:ro" \
+  quay.io/keycloak/keycloak:26.6 start-dev --import-realm
 dotnet run --project src/LedgerCore.Api
 ```
 
-Without a connection string the API keeps everything in memory. Open http://localhost:5174/scalar to open an account, post deposits and withdrawals and move money between accounts, or run the requests in [LedgerCore.Api.http](src/LedgerCore.Api/LedgerCore.Api.http) from VS Code (REST Client) or Visual Studio. They cover each endpoint, a retried deposit, and the main errors.
+Without a connection string the API keeps everything in memory. The Keycloak container loads the same `ledger` realm the AppHost uses, and in Development the API trusts it on port 8080. Every route except `/health` and the OpenAPI document needs a token, so get one for the local `ledger-dev` client first (it acts as an operator):
+
+```bash
+curl -s http://localhost:8080/realms/ledger/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=ledger-dev -d client_secret=ledger-dev
+```
+
+Then run the requests in [LedgerCore.Api.http](src/LedgerCore.Api/LedgerCore.Api.http) from VS Code (REST Client) or Visual Studio. The first one fetches the token and the rest send it. They cover each endpoint, a retried deposit, the main errors and a call with no token. Scalar at http://localhost:5174/scalar still lists every endpoint, and the OpenAPI document declares the `Bearer` scheme they ask for.
 
 ### Everything with .NET Aspire
 

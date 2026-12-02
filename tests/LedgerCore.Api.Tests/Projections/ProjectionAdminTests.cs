@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LedgerCore.Api.Accounts;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.Projections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -70,10 +71,23 @@ public sealed class ProjectionAdminTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(ApiAuthorization.WriteScope, null)]
+    [InlineData(null, ApiAuthorization.ViewerRole)]
+    public async Task Only_an_operator_can_start_a_rebuild(string? scope, string? roles)
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = LedgerApi.Caller(scope, roles);
+
+        var response = await client.PostAsync($"/admin/projections/{Summaries}/rebuild", null, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     [Fact]
     public async Task Without_the_setting_the_admin_routes_do_not_exist()
     {
-        await using var plain = new WebApplicationFactory<Program>();
+        await using var plain = new LedgerApi();
 
         var response = await plain.CreateClient().PostAsync($"/admin/projections/{Summaries}/rebuild", null, Token);
 
@@ -113,9 +127,13 @@ public sealed class ProjectionAdminTests : IAsyncDisposable
         throw new TimeoutException("The rebuild was still running after 5 seconds.");
     }
 
-    private sealed class AdminApi : WebApplicationFactory<Program>
+    private sealed class AdminApi : LedgerApi
     {
-        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseSetting("Admin:Enabled", "true");
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseSetting("Admin:Enabled", "true");
+        }
     }
 
     private sealed record RebuildResult(string Projection, string State, int Applied, long Position, DateTimeOffset? FinishedAt);

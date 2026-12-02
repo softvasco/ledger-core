@@ -64,7 +64,7 @@ public sealed class ClientRateLimitTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _api.DisposeAsync();
 
-    private sealed class LimitedApi(int permitLimit) : WebApplicationFactory<Program>
+    private sealed class LimitedApi(int permitLimit) : LedgerApi
     {
         private const string ClientAddressHeader = "X-Test-Client-Address";
 
@@ -75,7 +75,9 @@ public sealed class ClientRateLimitTests : IAsyncDisposable
             return client;
         }
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
                 services.PostConfigure<ClientRateLimitOptions>(limits => limits.PermitLimit = permitLimit);
@@ -83,6 +85,7 @@ public sealed class ClientRateLimitTests : IAsyncDisposable
                 // the test server has no socket, so each test client says which address it comes from
                 services.AddSingleton<IStartupFilter>(new ClientAddressFilter(ClientAddressHeader));
             });
+        }
     }
 
     private sealed class ClientAddressFilter(string header) : IStartupFilter
