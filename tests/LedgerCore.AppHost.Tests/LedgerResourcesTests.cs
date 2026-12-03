@@ -112,7 +112,7 @@ public class LedgerResourcesTests
     public async Task The_realm_file_gives_the_admin_client_and_the_roles_the_pages_check()
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
-        var file = Path.Combine(builder.AppHostDirectory, "keycloak", "ledger-realm.json");
+        var file = Path.Join(builder.AppHostDirectory, "keycloak", "ledger-realm.json");
 
         using var realm = JsonDocument.Parse(await File.ReadAllTextAsync(file, Token));
 
@@ -135,7 +135,7 @@ public class LedgerResourcesTests
     public async Task The_realm_file_has_a_local_service_client_that_gets_operator_tokens_for_the_api()
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
-        var file = Path.Combine(builder.AppHostDirectory, "keycloak", "ledger-realm.json");
+        var file = Path.Join(builder.AppHostDirectory, "keycloak", "ledger-realm.json");
 
         using var realm = JsonDocument.Parse(await File.ReadAllTextAsync(file, Token));
 

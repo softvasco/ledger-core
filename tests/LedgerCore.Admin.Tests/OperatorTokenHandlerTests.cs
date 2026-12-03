@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -13,18 +14,18 @@ public sealed class OperatorTokenHandlerTests
     [Fact]
     public async Task Api_calls_carry_the_signed_in_operators_access_token()
     {
-        var sent = await SendAsync(new HttpContextAccessor { HttpContext = SignedIn("operator-token") });
+        var authorization = await SendAsync(new HttpContextAccessor { HttpContext = SignedIn("operator-token") });
 
-        Assert.Equal("Bearer", sent.Headers.Authorization?.Scheme);
-        Assert.Equal("operator-token", sent.Headers.Authorization?.Parameter);
+        Assert.Equal("Bearer", authorization?.Scheme);
+        Assert.Equal("operator-token", authorization?.Parameter);
     }
 
     [Fact]
     public async Task Without_a_saved_token_the_call_goes_out_without_a_header()
     {
-        var sent = await SendAsync(new HttpContextAccessor { HttpContext = SignedIn(token: null) });
+        var authorization = await SendAsync(new HttpContextAccessor { HttpContext = SignedIn(token: null) });
 
-        Assert.Null(sent.Headers.Authorization);
+        Assert.Null(authorization);
     }
 
     [Fact]
@@ -35,14 +36,15 @@ public sealed class OperatorTokenHandlerTests
         Assert.Contains("while it renders a request", error.Message, StringComparison.Ordinal);
     }
 
-    private static async Task<HttpRequestMessage> SendAsync(IHttpContextAccessor accessor)
+    private static async Task<AuthenticationHeaderValue?> SendAsync(IHttpContextAccessor accessor)
     {
         var api = new CapturingHandler();
         using var invoker = new HttpMessageInvoker(new OperatorTokenHandler(accessor) { InnerHandler = api });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://api/accounts");
 
-        await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://api/accounts"), Token);
+        using var response = await invoker.SendAsync(request, Token);
 
-        return api.Sent!;
+        return api.Sent!.Headers.Authorization;
     }
 
     private static DefaultHttpContext SignedIn(string? token)
