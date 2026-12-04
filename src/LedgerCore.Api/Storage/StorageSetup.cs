@@ -104,6 +104,7 @@ internal static class StorageSetup
         services.AddSingleton<IAccountStatements>(sp => sp.GetRequiredService<SqlServerAccountReadModel>());
         services.AddSingleton<IAccountList>(sp => sp.GetRequiredService<SqlServerAccountReadModel>());
         services.AddSingleton<IProjection>(sp => sp.GetRequiredService<SqlServerAccountReadModel>());
+        services.AddSingleton<IAccountPersonalDataCopy>(sp => sp.GetRequiredService<SqlServerAccountReadModel>());
 
         // one SchemaSetup only: AddHostedService drops a second registration of the same type
         services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>

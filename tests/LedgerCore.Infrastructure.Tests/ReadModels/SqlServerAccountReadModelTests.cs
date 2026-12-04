@@ -107,6 +107,20 @@ public class SqlServerAccountReadModelTests(SqlServerFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task Forgetting_drops_the_iban_and_keeps_the_balance()
+    {
+        var readModel = await NewReadModel();
+        await Apply(readModel, Opened(), Deposited(25m));
+
+        await readModel.ForgetAsync(_account, Token);
+
+        var summary = await readModel.GetAsync(_account, Token);
+        Assert.NotNull(summary);
+        Assert.Null(summary.Iban);
+        Assert.Equal(Money.Of(25m, Currency.Eur), summary.Balance);
+    }
+
+    [Fact]
     public async Task Creating_the_schema_twice_is_harmless()
     {
         var readModel = await NewReadModel();
