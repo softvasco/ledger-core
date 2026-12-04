@@ -160,7 +160,7 @@ public sealed class SqlServerAccountReadModel :
         var summary = AccountSummaryProjection.Apply(row is null ? null : ToSummary(row), recorded);
         row ??= db.Balances.Add(new AccountBalanceRow { AccountId = id.Value }).Entity;
 
-        row.Iban = summary.Iban.Value;
+        row.Iban = summary.Iban?.Value;
         row.Currency = summary.Currency.Code;
         row.Status = summary.Status.ToString();
         row.Balance = summary.Balance.Amount;
@@ -199,7 +199,7 @@ public sealed class SqlServerAccountReadModel :
         var currency = Currency.FromCode(row.Currency);
         return new AccountSummary(
             AccountId.From(row.AccountId),
-            Iban.Parse(row.Iban),
+            row.Iban is null ? null : Iban.Parse(row.Iban),
             currency,
             Enum.Parse<AccountStatus>(row.Status),
             Money.Of(row.Balance, currency),

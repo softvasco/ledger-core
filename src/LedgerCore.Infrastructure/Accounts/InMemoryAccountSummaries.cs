@@ -24,7 +24,7 @@ public sealed class InMemoryAccountSummaries : IAccountSummaries, IAccountStatem
         ArgumentNullException.ThrowIfNull(query);
         var all = _summaries.Values.ToList();
         var page = all
-            .OrderBy(a => a.Iban.Value, StringComparer.Ordinal)
+            .OrderBy(a => a.Iban?.Value, StringComparer.Ordinal)
             .ThenBy(a => a.Id.Value)
             .Skip(query.Skip)
             .Take(query.PageSize)

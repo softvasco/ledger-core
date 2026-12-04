@@ -11,7 +11,8 @@ public sealed class Account : AggregateRoot<AccountId>
     {
     }
 
-    public Iban Iban { get; private set; } = null!;
+    /// <summary>Null when the account's personal data was forgotten (ADR-0020).</summary>
+    public Iban? Iban { get; private set; }
 
     public Currency Currency { get; private set; } = null!;
 

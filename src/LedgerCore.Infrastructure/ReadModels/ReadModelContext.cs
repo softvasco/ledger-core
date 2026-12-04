@@ -51,7 +51,7 @@ internal sealed class AccountBalanceRow
 {
     public Guid AccountId { get; set; }
 
-    public string Iban { get; set; } = "";
+    public string? Iban { get; set; }
 
     public string Currency { get; set; } = "";
 

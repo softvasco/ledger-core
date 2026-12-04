@@ -81,7 +81,7 @@ public sealed class GetAccountHistoryHandler(IEventStore events) : IQueryHandler
         var type = domainEvent.GetType().Name;
         return domainEvent switch
         {
-            AccountOpened opened => new(version, type, opened.OccurredAt, null, $"{opened.Iban} in {opened.Currency.Code}"),
+            AccountOpened opened => new(version, type, opened.OccurredAt, null, $"{opened.Iban?.ToString() ?? "forgotten IBAN"} in {opened.Currency.Code}"),
             MoneyDeposited deposited => new(version, type, deposited.OccurredAt, deposited.Amount, null),
             MoneyWithdrawn withdrawn => new(version, type, withdrawn.OccurredAt, withdrawn.Amount, null),
             AccountFrozen frozen => new(version, type, frozen.OccurredAt, null, frozen.Reason.ToString()),
