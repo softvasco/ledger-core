@@ -6,13 +6,16 @@ using LedgerCore.Infrastructure.EventStore;
 
 namespace LedgerCore.Infrastructure.PersonalData;
 
-/// <summary>Encrypts personal fields of stored events with their stream's key (ADR-0020).</summary>
+/// <summary>Encrypts personal fields of stored events and snapshots (ADR-0020).</summary>
 public sealed class PersonalDataProtector
 {
-    // stored event name to its personal fields; the subject is the stream's aggregate
+    public const string AccountSnapshot = "account_snapshot";
+
+    // stored document name to its personal fields; the subject is the stream's aggregate
     private static readonly FrozenDictionary<string, string[]> PersonalFields = new Dictionary<string, string[]>
     {
         ["account_opened"] = ["iban"],
+        [AccountSnapshot] = ["iban"],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly IPersonalDataKeys _keys;
@@ -29,33 +32,52 @@ public sealed class PersonalDataProtector
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(serialized);
-        if (!PersonalFields.TryGetValue(serialized.EventType, out var fields))
+        var json = await ProtectAsync(stream, serialized.EventType, serialized.Json, cancellationToken)
+            .ConfigureAwait(false);
+        return ReferenceEquals(json, serialized.Json) ? serialized : serialized with { Json = json };
+    }
+
+    /// <summary>Document is the stored event name, or <see cref="AccountSnapshot"/>.</summary>
+    public async ValueTask<string> ProtectAsync(
+        StreamId stream,
+        string document,
+        string json,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (!PersonalFields.TryGetValue(document, out var fields))
         {
-            return serialized;
+            return json;
         }
 
-        var json = Parse(serialized.Json);
-        var key = await _keys.GetOrCreateAsync(stream.Id, cancellationToken).ConfigureAwait(false);
+        var node = Parse(json);
+        var changed = false;
+        byte[]? key = null;
         foreach (var field in fields)
         {
-            if (json[field]?.GetValue<string>() is { } plain && !PersonalDataCipher.IsProtected(plain))
+            // a field that is already null, like a forgotten account's snapshot, needs no key
+            if (node[field]?.GetValue<string>() is not { } plain || PersonalDataCipher.IsProtected(plain))
             {
-                json[field] = PersonalDataCipher.Protect(plain, key, stream.Id);
+                continue;
             }
+
+            key ??= await _keys.GetOrCreateAsync(stream.Id, cancellationToken).ConfigureAwait(false);
+            node[field] = PersonalDataCipher.Protect(plain, key, stream.Id);
+            changed = true;
         }
 
-        return serialized with { Json = json.ToJsonString() };
+        return changed ? node.ToJsonString() : json;
     }
 
     /// <summary>Decrypts the personal fields; one whose key was deleted reads as null.</summary>
     public async ValueTask<string> UnprotectAsync(
         StreamId stream,
-        string eventType,
+        string document,
         string json,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(json);
-        if (!PersonalFields.TryGetValue(eventType, out var fields))
+        if (!PersonalFields.TryGetValue(document, out var fields))
         {
             return json;
         }

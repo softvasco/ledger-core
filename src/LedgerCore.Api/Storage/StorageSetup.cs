@@ -74,7 +74,8 @@ internal static class StorageSetup
         services.AddSingleton<PostgresEventStore>();
         services.AddSingleton<IEventStore>(sp => sp.GetRequiredService<PostgresEventStore>());
         services.AddSingleton<ISnapshotStore<AccountSnapshot>>(sp =>
-            PostgresSnapshotStore.ForAccounts(sp.GetRequiredService<NpgsqlDataSource>()));
+            PostgresSnapshotStore.ForAccounts(
+                sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
         services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>
         {
@@ -91,7 +92,8 @@ internal static class StorageSetup
         services.AddSingleton(sp => new SqlServerEventStore(
             connectionString, sp.GetRequiredService<IEventSerializer>(), sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IEventStore>(sp => sp.GetRequiredService<SqlServerEventStore>());
-        services.AddSingleton<ISnapshotStore<AccountSnapshot>>(_ => SqlServerSnapshotStore.ForAccounts(connectionString));
+        services.AddSingleton<ISnapshotStore<AccountSnapshot>>(sp =>
+            SqlServerSnapshotStore.ForAccounts(connectionString, sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IIdempotencyStore>(sp => new SqlServerIdempotencyStore(
             connectionString, sp.GetRequiredService<IdempotencyOptions>(), sp.GetRequiredService<TimeProvider>()));
 

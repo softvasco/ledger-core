@@ -2,12 +2,17 @@ using LedgerCore.Application.EventStore;
 using LedgerCore.Application.Snapshots;
 using LedgerCore.Domain.Accounts;
 using LedgerCore.Domain.Monetary;
+using LedgerCore.Infrastructure.PersonalData;
 
 namespace LedgerCore.Infrastructure.Tests.Snapshots;
 
 public abstract class SnapshotStoreContract(ISnapshotStore<AccountSnapshot> store)
 {
     protected static readonly Iban SomeIban = Iban.Parse("PT50 0002 0123 1234 5678 9015 4");
+
+    protected static readonly InMemoryPersonalDataKeys Keys = new();
+
+    protected static readonly PersonalDataProtector PersonalData = new(Keys);
 
     protected static CancellationToken Token => TestContext.Current.CancellationToken;
 

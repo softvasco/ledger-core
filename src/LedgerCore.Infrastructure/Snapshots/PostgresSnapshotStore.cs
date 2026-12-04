@@ -4,6 +4,7 @@ using LedgerCore.Application.EventStore;
 using LedgerCore.Application.Snapshots;
 using LedgerCore.Domain.Accounts;
 using LedgerCore.Infrastructure.EventStore.Serialization;
+using LedgerCore.Infrastructure.PersonalData;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -15,14 +16,25 @@ public sealed class PostgresSnapshotStore<TSnapshot> : ISnapshotStore<TSnapshot>
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly JsonTypeInfo<TSnapshot> _json;
+    private readonly string _document;
+    private readonly PersonalDataProtector _personalData;
 
-    public PostgresSnapshotStore(NpgsqlDataSource dataSource, JsonTypeInfo<TSnapshot> json)
+    /// <summary>Document names the snapshot for <see cref="PersonalDataProtector"/>.</summary>
+    public PostgresSnapshotStore(
+        NpgsqlDataSource dataSource,
+        JsonTypeInfo<TSnapshot> json,
+        string document,
+        PersonalDataProtector personalData)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         ArgumentNullException.ThrowIfNull(json);
+        ArgumentException.ThrowIfNullOrWhiteSpace(document);
+        ArgumentNullException.ThrowIfNull(personalData);
 
         _dataSource = dataSource;
         _json = json;
+        _document = document;
+        _personalData = personalData;
     }
 
     public async Task<TSnapshot?> LoadAsync(StreamId stream, CancellationToken cancellationToken = default)
@@ -36,6 +48,8 @@ public sealed class PostgresSnapshotStore<TSnapshot> : ISnapshotStore<TSnapshot>
         {
             return null;
         }
+
+        data = await _personalData.UnprotectAsync(stream, _document, data, cancellationToken).ConfigureAwait(false);
 
         // a snapshot from an older shape is just a cache miss, the events still rebuild the state
         try
@@ -56,6 +70,9 @@ public sealed class PostgresSnapshotStore<TSnapshot> : ISnapshotStore<TSnapshot>
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(version);
         ArgumentNullException.ThrowIfNull(snapshot);
+        var json = await _personalData
+            .ProtectAsync(stream, _document, JsonSerializer.Serialize(snapshot, _json), cancellationToken)
+            .ConfigureAwait(false);
 
         await using var command = _dataSource.CreateCommand(
             """
@@ -68,7 +85,7 @@ public sealed class PostgresSnapshotStore<TSnapshot> : ISnapshotStore<TSnapshot>
         command.Parameters.AddWithValue("category", stream.Category);
         command.Parameters.AddWithValue("id", stream.Id);
         command.Parameters.AddWithValue("version", version);
-        command.Parameters.AddWithValue("data", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(snapshot, _json));
+        command.Parameters.AddWithValue("data", NpgsqlDbType.Jsonb, json);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
@@ -76,6 +93,7 @@ public sealed class PostgresSnapshotStore<TSnapshot> : ISnapshotStore<TSnapshot>
 /// <summary>Ready-made snapshot stores for the aggregates in this ledger.</summary>
 public static class PostgresSnapshotStore
 {
-    public static PostgresSnapshotStore<AccountSnapshot> ForAccounts(NpgsqlDataSource dataSource) =>
-        new(dataSource, LedgerJsonContext.Default.AccountSnapshot);
+    public static PostgresSnapshotStore<AccountSnapshot> ForAccounts(
+        NpgsqlDataSource dataSource, PersonalDataProtector personalData) =>
+        new(dataSource, LedgerJsonContext.Default.AccountSnapshot, PersonalDataProtector.AccountSnapshot, personalData);
 }
