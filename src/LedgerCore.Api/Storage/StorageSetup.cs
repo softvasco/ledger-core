@@ -37,6 +37,7 @@ internal static class StorageSetup
             services.AddSingleton<IEventStore, InMemoryEventStore>();
             services.AddSingleton<ISnapshotStore<AccountSnapshot>, InMemorySnapshotStore<AccountSnapshot>>();
             services.AddSingleton<IIdempotencyStore, InMemoryIdempotencyStore>();
+            services.AddSingleton<IPersonalDataKeys, InMemoryPersonalDataKeys>();
             AddInMemorySummaries(services);
             return services;
         }
@@ -120,6 +121,7 @@ internal static class StorageSetup
         services.AddSingleton<IAccountStatements>(sp => sp.GetRequiredService<InMemoryAccountSummaries>());
         services.AddSingleton<IAccountList>(sp => sp.GetRequiredService<InMemoryAccountSummaries>());
         services.AddSingleton<IProjection>(sp => sp.GetRequiredService<InMemoryAccountSummaries>());
+        services.AddSingleton<IAccountPersonalDataCopy>(sp => sp.GetRequiredService<InMemoryAccountSummaries>());
     }
 
     private sealed class SchemaSetup(Func<CancellationToken, Task> createSchema) : IHostedService

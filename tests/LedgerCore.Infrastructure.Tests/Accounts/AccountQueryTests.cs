@@ -14,6 +14,8 @@ using LedgerCore.Infrastructure.Projections;
 using LedgerCore.Infrastructure.Snapshots;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using LedgerCore.Application.PersonalData;
+using LedgerCore.Infrastructure.PersonalData;
 
 namespace LedgerCore.Infrastructure.Tests.Accounts;
 
@@ -36,6 +38,7 @@ public sealed class AccountQueryTests : IDisposable
             .AddSingleton<IEventStore>(_events)
             .AddSingleton<ISnapshotStore<AccountSnapshot>>(new InMemorySnapshotStore<AccountSnapshot>())
             .AddSingleton(new SnapshotPolicy(100))
+            .AddSingleton<IPersonalDataKeys>(new InMemoryPersonalDataKeys())
             .AddSingleton<IAccountSummaries>(_summaries)
             .AddSingleton<IAccountStatements>(_summaries)
             .AddSingleton<IAccountList>(_summaries)

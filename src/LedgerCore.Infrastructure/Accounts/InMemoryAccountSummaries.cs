@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.EventStore;
+using LedgerCore.Application.PersonalData;
 using LedgerCore.Application.Projections;
 using LedgerCore.Domain.Accounts;
 using LedgerCore.Domain.Accounts.Events;
@@ -9,7 +10,8 @@ using LedgerCore.Domain.Accounts.Events;
 namespace LedgerCore.Infrastructure.Accounts;
 
 /// <summary>Summaries and statements in memory, for tests and local runs.</summary>
-public sealed class InMemoryAccountSummaries : IAccountSummaries, IAccountStatements, IAccountList, IRebuildableProjection
+public sealed class InMemoryAccountSummaries :
+    IAccountSummaries, IAccountStatements, IAccountList, IRebuildableProjection, IAccountPersonalDataCopy
 {
     private readonly ConcurrentDictionary<AccountId, AccountSummary> _summaries = new();
     private readonly ConcurrentDictionary<AccountId, ImmutableList<StatementLine>> _lines = new();
@@ -18,6 +20,16 @@ public sealed class InMemoryAccountSummaries : IAccountSummaries, IAccountStatem
 
     public Task<AccountSummary?> GetAsync(AccountId id, CancellationToken cancellationToken = default) =>
         Task.FromResult(_summaries.TryGetValue(id, out var summary) ? summary : null);
+
+    public Task ForgetAsync(AccountId id, CancellationToken cancellationToken = default)
+    {
+        while (_summaries.TryGetValue(id, out var summary) && summary.Iban is not null)
+        {
+            _summaries.TryUpdate(id, summary with { Iban = null }, summary);
+        }
+
+        return Task.CompletedTask;
+    }
 
     public Task<AccountListPage> ListAsync(ListAccounts query, CancellationToken cancellationToken = default)
     {
