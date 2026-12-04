@@ -1,5 +1,6 @@
 using LedgerCore.Application.EventStore;
 using LedgerCore.Infrastructure.EventStore.Postgres;
+using LedgerCore.Infrastructure.PersonalData;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -17,8 +18,22 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await _container.StartAsync();
         DataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
-        Store = new PostgresEventStore(DataSource, new SomethingHappenedSerializer());
+        Store = new PostgresEventStore(
+            DataSource, new SomethingHappenedSerializer(), new PersonalDataProtector(new InMemoryPersonalDataKeys()));
         await Store.CreateSchemaAsync();
+    }
+
+    // for tests that need an empty database of their own; the caller disposes the data source
+    public async Task<NpgsqlDataSource> CreateDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var name = $"test_{Guid.NewGuid():N}";
+        await using (var create = DataSource.CreateCommand($"create database {name}"))
+        {
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return NpgsqlDataSource.Create(
+            new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = name }.ConnectionString);
     }
 
     public async ValueTask DisposeAsync()

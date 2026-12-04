@@ -2,6 +2,7 @@ using System.Data;
 using System.Runtime.CompilerServices;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Domain.Abstractions;
+using LedgerCore.Infrastructure.PersonalData;
 using Microsoft.Data.SqlClient;
 
 namespace LedgerCore.Infrastructure.EventStore.SqlServer;
@@ -19,14 +20,17 @@ public sealed class SqlServerEventStore : IEventStore
 
     private readonly string _connectionString;
     private readonly IEventSerializer _serializer;
+    private readonly PersonalDataProtector _personalData;
 
-    public SqlServerEventStore(string connectionString, IEventSerializer serializer)
+    public SqlServerEventStore(string connectionString, IEventSerializer serializer, PersonalDataProtector personalData)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(serializer);
+        ArgumentNullException.ThrowIfNull(personalData);
 
         _connectionString = connectionString;
         _serializer = serializer;
+        _personalData = personalData;
     }
 
     public async Task CreateSchemaAsync(CancellationToken cancellationToken = default)
@@ -51,7 +55,14 @@ public sealed class SqlServerEventStore : IEventStore
             throw new ArgumentException("Append needs at least one event and no nulls.", nameof(events));
         }
 
-        var serialized = events.Select(_serializer.Serialize).ToArray();
+        var serialized = new SerializedEvent[events.Count];
+        var index = 0;
+        foreach (var @event in events)
+        {
+            serialized[index++] = await _personalData
+                .ProtectAsync(stream, _serializer.Serialize(@event), cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken)
@@ -255,11 +266,13 @@ public sealed class SqlServerEventStore : IEventStore
                 {
                     while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
+                        var stream = StreamId.For(reader.GetString(0), reader.GetGuid(1));
+                        var eventType = reader.GetString(4);
+                        var json = await _personalData
+                            .UnprotectAsync(stream, eventType, reader.GetString(5), cancellationToken)
+                            .ConfigureAwait(false);
                         yield return new RecordedEvent(
-                            StreamId.For(reader.GetString(0), reader.GetGuid(1)),
-                            reader.GetInt64(2),
-                            reader.GetInt64(3),
-                            _serializer.Deserialize(reader.GetString(4), reader.GetString(5)));
+                            stream, reader.GetInt64(2), reader.GetInt64(3), _serializer.Deserialize(eventType, json));
                     }
                 }
             }

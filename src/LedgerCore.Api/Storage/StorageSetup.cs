@@ -1,6 +1,7 @@
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Application.Idempotency;
+using LedgerCore.Application.PersonalData;
 using LedgerCore.Application.Projections;
 using LedgerCore.Application.Snapshots;
 using LedgerCore.Domain.Accounts;
@@ -10,6 +11,7 @@ using LedgerCore.Infrastructure.EventStore.Postgres;
 using LedgerCore.Infrastructure.EventStore.Serialization;
 using LedgerCore.Infrastructure.EventStore.SqlServer;
 using LedgerCore.Infrastructure.Idempotency;
+using LedgerCore.Infrastructure.PersonalData;
 using LedgerCore.Infrastructure.ReadModels;
 using LedgerCore.Infrastructure.Snapshots;
 using Npgsql;
@@ -19,6 +21,9 @@ namespace LedgerCore.Api.Storage;
 internal static class StorageSetup
 {
     public const string ConnectionStringName = "Ledger";
+
+    // keys can sit in another database, so a restore of the events never brings a deleted key back
+    public const string KeysConnectionStringName = "LedgerKeys";
     public const string ProviderSetting = "Storage:Provider";
     public const string PostgreSql = "PostgreSql";
     public const string SqlServer = "SqlServer";
@@ -38,14 +43,16 @@ internal static class StorageSetup
 
         // both add their schema setup before the read model catch-up, which reads events on start
         services.AddSingleton<IEventSerializer, JsonEventSerializer>();
+        services.AddSingleton<PersonalDataProtector>();
+        var keysConnectionString = configuration.GetConnectionString(KeysConnectionStringName) ?? connectionString;
         var provider = configuration[ProviderSetting] ?? PostgreSql;
         if (provider.Equals(PostgreSql, StringComparison.OrdinalIgnoreCase))
         {
-            AddPostgreSql(services, connectionString);
+            AddPostgreSql(services, connectionString, keysConnectionString);
         }
         else if (provider.Equals(SqlServer, StringComparison.OrdinalIgnoreCase))
         {
-            AddSqlServer(services, connectionString);
+            AddSqlServer(services, connectionString, keysConnectionString);
         }
         else
         {
@@ -55,21 +62,34 @@ internal static class StorageSetup
         return services;
     }
 
-    private static void AddPostgreSql(IServiceCollection services, string connectionString)
+    private static void AddPostgreSql(IServiceCollection services, string connectionString, string keysConnectionString)
     {
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+        services.AddSingleton(sp => new PostgresPersonalDataKeys(
+            keysConnectionString == connectionString
+                ? sp.GetRequiredService<NpgsqlDataSource>()
+                : NpgsqlDataSource.Create(keysConnectionString),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IPersonalDataKeys>(sp => sp.GetRequiredService<PostgresPersonalDataKeys>());
         services.AddSingleton<PostgresEventStore>();
         services.AddSingleton<IEventStore>(sp => sp.GetRequiredService<PostgresEventStore>());
         services.AddSingleton<ISnapshotStore<AccountSnapshot>>(sp =>
             PostgresSnapshotStore.ForAccounts(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
-        services.AddHostedService(sp => new SchemaSetup(sp.GetRequiredService<PostgresEventStore>().CreateSchemaAsync));
+        services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>
+        {
+            await sp.GetRequiredService<PostgresEventStore>().CreateSchemaAsync(cancellationToken);
+            await sp.GetRequiredService<PostgresPersonalDataKeys>().CreateSchemaAsync(cancellationToken);
+        }));
         AddInMemorySummaries(services);
     }
 
-    private static void AddSqlServer(IServiceCollection services, string connectionString)
+    private static void AddSqlServer(IServiceCollection services, string connectionString, string keysConnectionString)
     {
-        services.AddSingleton(sp => new SqlServerEventStore(connectionString, sp.GetRequiredService<IEventSerializer>()));
+        services.AddSingleton(sp => new SqlServerPersonalDataKeys(keysConnectionString, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IPersonalDataKeys>(sp => sp.GetRequiredService<SqlServerPersonalDataKeys>());
+        services.AddSingleton(sp => new SqlServerEventStore(
+            connectionString, sp.GetRequiredService<IEventSerializer>(), sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IEventStore>(sp => sp.GetRequiredService<SqlServerEventStore>());
         services.AddSingleton<ISnapshotStore<AccountSnapshot>>(_ => SqlServerSnapshotStore.ForAccounts(connectionString));
         services.AddSingleton<IIdempotencyStore>(sp => new SqlServerIdempotencyStore(
@@ -86,6 +106,7 @@ internal static class StorageSetup
         services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>
         {
             await sp.GetRequiredService<SqlServerEventStore>().CreateSchemaAsync(cancellationToken);
+            await sp.GetRequiredService<SqlServerPersonalDataKeys>().CreateSchemaAsync(cancellationToken);
             await sp.GetRequiredService<SqlServerAccountReadModel>().CreateSchemaAsync(cancellationToken);
         }));
     }

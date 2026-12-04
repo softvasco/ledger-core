@@ -1,6 +1,7 @@
 using System.Data;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Infrastructure.EventStore.SqlServer;
+using LedgerCore.Infrastructure.PersonalData;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
 
@@ -32,7 +33,8 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
         ConnectionString = new SqlConnectionStringBuilder(_container.GetConnectionString()) { InitialCatalog = Database }
             .ConnectionString;
-        Store = new SqlServerEventStore(ConnectionString, new SomethingHappenedSerializer());
+        Store = new SqlServerEventStore(
+            ConnectionString, new SomethingHappenedSerializer(), new PersonalDataProtector(new InMemoryPersonalDataKeys()));
         await Store.CreateSchemaAsync();
     }
 

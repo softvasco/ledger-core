@@ -1,6 +1,7 @@
 using LedgerCore.Application.EventStore;
 using LedgerCore.Infrastructure.EventStore.Postgres;
 using LedgerCore.Infrastructure.EventStore.Serialization;
+using LedgerCore.Infrastructure.PersonalData;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -16,7 +17,8 @@ public class PostgresEventStoreBenchmarks : EventStoreBenchmarks
         _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
         await _container.StartAsync();
         _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
-        var store = new PostgresEventStore(_dataSource, new JsonEventSerializer());
+        var store = new PostgresEventStore(
+            _dataSource, new JsonEventSerializer(), new PersonalDataProtector(new InMemoryPersonalDataKeys()));
         await store.CreateSchemaAsync();
         return store;
     }
