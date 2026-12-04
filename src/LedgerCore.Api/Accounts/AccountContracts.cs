@@ -14,11 +14,12 @@ public sealed record BalanceResponse(decimal Balance, string Currency)
     public static BalanceResponse From(Money balance) => new(balance.ForResponse(), balance.Currency.Code);
 }
 
-public sealed record AccountResponse(Guid Id, string Iban, string Currency, string Status, decimal Balance, long Version)
+/// <summary>Iban is null once the account's personal data was forgotten.</summary>
+public sealed record AccountResponse(Guid Id, string? Iban, string Currency, string Status, decimal Balance, long Version)
 {
     public static AccountResponse From(AccountSummary summary) => new(
         summary.Id.Value,
-        summary.Iban.Value,
+        summary.Iban?.Value,
         summary.Currency.Code,
         summary.Status.ToString(),
         summary.Balance.ForResponse(),

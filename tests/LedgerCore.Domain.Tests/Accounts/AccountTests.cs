@@ -238,6 +238,24 @@ public class AccountTests
         Assert.Throws<ArgumentException>(() => Account.FromHistory([new AccountClosed(id, Start)]));
     }
 
+    [Fact]
+    public void An_account_whose_iban_was_forgotten_still_replays_its_balance()
+    {
+        var id = AccountId.New(_clock);
+
+        var replayed = Account.FromHistory(
+        [
+            new AccountOpened(id, null, Currency.Eur, Start),
+            new MoneyDeposited(id, Eur(30m), Start),
+            new MoneyWithdrawn(id, Eur(10m), Start),
+        ]);
+
+        Assert.Null(replayed.Iban);
+        Assert.Equal(Eur(20m), replayed.Balance);
+        Assert.Equal(AccountStatus.Open, replayed.Status);
+        Assert.True(replayed.Withdraw(Eur(5m), _clock).IsSuccess);
+    }
+
     private static Money Eur(decimal amount) => Money.Of(amount, Currency.Eur);
 
     private Account OpenAccount() => Account.Open(AccountId.New(_clock), SomeIban, Currency.Eur, _clock);

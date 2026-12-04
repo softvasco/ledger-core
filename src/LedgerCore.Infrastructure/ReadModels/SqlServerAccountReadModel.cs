@@ -1,5 +1,6 @@
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.EventStore;
+using LedgerCore.Application.PersonalData;
 using LedgerCore.Application.Projections;
 using LedgerCore.Domain.Accounts;
 using LedgerCore.Domain.Accounts.Events;
@@ -10,7 +11,12 @@ namespace LedgerCore.Infrastructure.ReadModels;
 
 /// <summary>Balances and statement lines in SQL Server, with the checkpoint beside them.</summary>
 public sealed class SqlServerAccountReadModel :
-    ICheckpointedProjection, IRebuildableProjection, IAccountSummaries, IAccountStatements, IAccountList
+    ICheckpointedProjection,
+    IRebuildableProjection,
+    IAccountSummaries,
+    IAccountStatements,
+    IAccountList,
+    IAccountPersonalDataCopy
 {
     private const string DepositKind = "deposit";
     private const string WithdrawalKind = "withdrawal";
@@ -134,6 +140,15 @@ public sealed class SqlServerAccountReadModel :
     }
 
     // offset paging here: an admin list wants page numbers and a total, and accounts are few next to statement lines
+    public async Task ForgetAsync(AccountId id, CancellationToken cancellationToken = default)
+    {
+        await using var db = new ReadModelContext(_options);
+        await db.Balances
+            .Where(b => b.AccountId == id.Value)
+            .ExecuteUpdateAsync(set => set.SetProperty(b => b.Iban, (string?)null), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<AccountListPage> ListAsync(ListAccounts query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -160,7 +175,7 @@ public sealed class SqlServerAccountReadModel :
         var summary = AccountSummaryProjection.Apply(row is null ? null : ToSummary(row), recorded);
         row ??= db.Balances.Add(new AccountBalanceRow { AccountId = id.Value }).Entity;
 
-        row.Iban = summary.Iban.Value;
+        row.Iban = summary.Iban?.Value;
         row.Currency = summary.Currency.Code;
         row.Status = summary.Status.ToString();
         row.Balance = summary.Balance.Amount;
@@ -199,7 +214,7 @@ public sealed class SqlServerAccountReadModel :
         var currency = Currency.FromCode(row.Currency);
         return new AccountSummary(
             AccountId.From(row.AccountId),
-            Iban.Parse(row.Iban),
+            row.Iban is null ? null : Iban.Parse(row.Iban),
             currency,
             Enum.Parse<AccountStatus>(row.Status),
             Money.Of(row.Balance, currency),

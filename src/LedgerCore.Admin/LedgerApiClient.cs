@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 
 namespace LedgerCore.Admin;
 
-public sealed record AccountRow(Guid Id, string Iban, string Currency, string Status, decimal Balance, long Version);
+public sealed record AccountRow(Guid Id, string? Iban, string Currency, string Status, decimal Balance, long Version);
 
 public sealed record AccountList(IReadOnlyList<AccountRow> Accounts, int Page, int PageSize, int Total)
 {

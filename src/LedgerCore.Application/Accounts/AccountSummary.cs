@@ -6,7 +6,7 @@ namespace LedgerCore.Application.Accounts;
 /// <summary>What a reader sees of an account, as of <see cref="Version"/> of its stream.</summary>
 public sealed record AccountSummary(
     AccountId Id,
-    Iban Iban,
+    Iban? Iban,
     Currency Currency,
     AccountStatus Status,
     Money Balance,

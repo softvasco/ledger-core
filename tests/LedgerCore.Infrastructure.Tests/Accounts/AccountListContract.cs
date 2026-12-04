@@ -38,7 +38,7 @@ public abstract class AccountListContract
 
         var page = await accounts.ListAsync(new ListAccounts(), Token);
 
-        Assert.Equal(Ibans.Order(StringComparer.Ordinal), page.Accounts.Select(a => a.Iban.Value));
+        Assert.Equal(Ibans.Order(StringComparer.Ordinal), page.Accounts.Select(a => a.Iban!.Value));
         Assert.Equal(Ibans.Length, page.Total);
     }
 
@@ -55,7 +55,7 @@ public abstract class AccountListContract
         Assert.Equal(2, second.Accounts.Count);
         Assert.Equal(
             Ibans.Order(StringComparer.Ordinal),
-            first.Accounts.Concat(second.Accounts).Select(a => a.Iban.Value));
+            first.Accounts.Concat(second.Accounts).Select(a => a.Iban!.Value));
         Assert.All([first, second], p => Assert.Equal(Ibans.Length, p.Total));
     }
 
@@ -86,6 +86,25 @@ public abstract class AccountListContract
         Assert.Equal(id, listed.Id);
         Assert.Equal(Money.Of(120.25m, Currency.Eur), listed.Balance);
         Assert.Equal(AccountStatus.Frozen, listed.Status);
+    }
+
+    [Fact]
+    public async Task An_account_whose_iban_was_forgotten_is_still_listed_first()
+    {
+        var (projection, accounts) = await CreateAsync();
+        await OpenAll(projection);
+        var forgotten = AccountId.From(Guid.CreateVersion7());
+        await Feed(projection, forgotten,
+            new AccountOpened(forgotten, null, Currency.Eur, Now),
+            new MoneyDeposited(forgotten, Money.Of(5m, Currency.Eur), Now));
+
+        var page = await accounts.ListAsync(new ListAccounts(), Token);
+
+        var first = page.Accounts[0];
+        Assert.Equal(forgotten, first.Id);
+        Assert.Null(first.Iban);
+        Assert.Equal(Money.Of(5m, Currency.Eur), first.Balance);
+        Assert.Equal(Ibans.Length + 1, page.Total);
     }
 
     [Fact]

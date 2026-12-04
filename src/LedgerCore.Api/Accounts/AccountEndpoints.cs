@@ -4,6 +4,7 @@ using LedgerCore.Api.RateLimiting;
 using LedgerCore.Api.Security;
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.Commands;
+using LedgerCore.Application.PersonalData;
 using LedgerCore.Application.Queries;
 using LedgerCore.Domain.Abstractions;
 using LedgerCore.Domain.Accounts;
@@ -60,6 +61,13 @@ internal static class AccountEndpoints
             .WithName("Withdraw")
             .WithSummary("Debit an account")
             .ProducesCommandProblems();
+
+        // an erasure request is handled by a person, so no service scope grants it
+        accounts.MapDelete("/{id}/personal-data", ForgetPersonalDataAsync)
+            .RequireOperator()
+            .WithName("ForgetPersonalData")
+            .WithSummary("Erase an account's IBAN for good; its balance and history stay")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return routes;
     }
@@ -211,6 +219,13 @@ internal static class AccountEndpoints
         }
 
         return Answer(await commands.DispatchAsync(new Withdraw(id, amount), cancellationToken));
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> ForgetPersonalDataAsync(
+        AccountId id, ICommandDispatcher commands, CancellationToken cancellationToken)
+    {
+        var result = await commands.DispatchAsync(new ForgetPersonalData(id), cancellationToken);
+        return result.IsSuccess ? TypedResults.NoContent() : result.Error.ToProblem();
     }
 
     private static Results<Ok<BalanceResponse>, ValidationProblem, ProblemHttpResult> Answer(Result<Money> result)
