@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LedgerCore.Api.Accounts;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.Projections;
 using LedgerCore.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Mvc;
@@ -248,6 +249,41 @@ public sealed class AccountEndpointTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(Token);
         Assert.Contains(parameter, problem!.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task Forgetting_personal_data_answers_204_and_the_account_loses_its_iban()
+    {
+        var id = await OpenAsync();
+        await PostAmountAsync(id, "deposits", 12m);
+        await _factory.Services.GetRequiredService<ProjectionRunner>().CatchUpAsync(Token);
+
+        var response = await _client.DeleteAsync($"/accounts/{id}/personal-data", Token);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var account = await _client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}", Token);
+        Assert.Null(account!.Iban);
+        Assert.Equal(12m, account.Balance);
+    }
+
+    [Fact]
+    public async Task Forgetting_an_unknown_account_is_404()
+    {
+        var response = await _client.DeleteAsync($"/accounts/{Guid.CreateVersion7()}/personal-data", Token);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_an_operator_can_forget_personal_data()
+    {
+        var id = await OpenAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/accounts/{id}/personal-data");
+        request.Headers.Authorization = LedgerApi.Caller(scope: ApiAuthorization.WriteScope);
+
+        var response = await _client.SendAsync(request, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private async Task<Guid> OpenAsync(string iban = SomeIban)
