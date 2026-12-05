@@ -6,6 +6,7 @@ namespace LedgerCore.Application.PersonalData;
 /// </summary>
 public interface IPersonalDataKeys
 {
+    /// <summary>Returns the subject's key, creating it on first use.</summary>
     /// <exception cref="PersonalDataForgottenException">The subject's key was deleted.</exception>
     Task<byte[]> GetOrCreateAsync(Guid subjectId, CancellationToken cancellationToken = default);
 
