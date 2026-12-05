@@ -33,6 +33,7 @@ public static class PersonalDataCipher
         return Prefix + Convert.ToBase64String(sealedValue);
     }
 
+    /// <summary>Reads a value written by Protect.</summary>
     /// <exception cref="CryptographicException">Wrong key, wrong subject or a changed value.</exception>
     public static string Unprotect(string protectedValue, byte[] key, Guid subjectId)
     {
