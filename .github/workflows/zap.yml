@@ -41,5 +41,5 @@ jobs:
           target: http://localhost:5080/openapi/v1.json
           format: openapi
           allow_issue_writing: false
-          fail_action: false
+          fail_action: true
           artifact_name: zap-report
