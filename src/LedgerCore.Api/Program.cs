@@ -48,6 +48,7 @@ builder.Services.AddQueries(typeof(GetAccount).Assembly);
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
