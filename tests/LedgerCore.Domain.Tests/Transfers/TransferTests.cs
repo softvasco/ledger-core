@@ -127,6 +127,35 @@ public class TransferTests
     }
 
     [Fact]
+    public void Each_step_is_stamped_with_the_time_it_happened()
+    {
+        var transfer = Requested();
+
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        transfer.SourceDebited(_clock);
+        _clock.Advance(TimeSpan.FromSeconds(3));
+        transfer.Complete(_clock);
+
+        Assert.Equal(
+            [Start, Start.AddSeconds(2), Start.AddSeconds(5)],
+            transfer.PendingEvents.Select(e => e.OccurredAt));
+    }
+
+    [Fact]
+    public void An_empty_history_is_not_a_transfer()
+    {
+        Assert.Throws<ArgumentException>(() => Transfer.FromHistory([]));
+    }
+
+    [Fact]
+    public void A_history_has_to_start_with_the_request()
+    {
+        var id = TransferId.New(_clock);
+
+        Assert.Throws<ArgumentException>(() => Transfer.FromHistory([new TransferCompleted(id, Start)]));
+    }
+
+    [Fact]
     public void A_transfer_id_reads_back_from_its_text()
     {
         var id = TransferId.New(_clock);

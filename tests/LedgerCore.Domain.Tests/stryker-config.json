@@ -11,6 +11,6 @@
       "*Exception.ctor",
       "DomainError.ctor"
     ],
-    "thresholds": { "high": 90, "low": 75, "break": 0 }
+    "thresholds": { "high": 95, "low": 90, "break": 85 }
   }
 }
