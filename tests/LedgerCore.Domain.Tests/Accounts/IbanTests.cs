@@ -54,6 +54,20 @@ public class IbanTests
     }
 
     [Fact]
+    public void Rejects_a_symbol_even_when_the_length_and_checksum_add_up()
+    {
+        // '-' maps to a negative digit in mod 97 and this one happens to land on 1
+        Assert.False(Iban.TryParse("BE755390075-7034", out _));
+    }
+
+    [Fact]
+    public void Null_is_not_an_iban()
+    {
+        Assert.False(Iban.TryParse(null, out var iban));
+        Assert.Null(iban);
+    }
+
+    [Fact]
     public void Prints_in_groups_of_four()
     {
         Assert.Equal("PT50 0002 0123 1234 5678 9015 4", Iban.Parse("PT50000201231234567890154").ToString());

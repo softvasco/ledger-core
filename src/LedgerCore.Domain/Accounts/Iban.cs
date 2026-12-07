@@ -6,7 +6,9 @@ namespace LedgerCore.Domain.Accounts;
 /// <summary>An International Bank Account Number, validated by length per country and the ISO 7064 mod-97 check.</summary>
 public sealed record Iban
 {
-    // SEPA countries only for now; the ledger doesn't hold accounts anywhere else
+    // SEPA countries only for now; the ledger doesn't hold accounts anywhere else.
+    // static initialiser, so stryker can't switch its mutants on per test
+    // Stryker disable once all
     private static readonly FrozenDictionary<string, int> LengthByCountry = new Dictionary<string, int>
     {
         ["AD"] = 24, ["AT"] = 20, ["BE"] = 16, ["BG"] = 22, ["CH"] = 21, ["CY"] = 28, ["CZ"] = 24,
@@ -42,6 +44,7 @@ public sealed record Iban
         }
 
         var compact = Compact(value);
+        // Stryker disable once Equality : anything under 15 characters fails the country length check anyway
         if (compact.Length < 5
             || !LengthByCountry.TryGetValue(compact[..2], out var expectedLength)
             || compact.Length != expectedLength

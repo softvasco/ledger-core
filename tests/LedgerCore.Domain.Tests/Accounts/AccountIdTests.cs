@@ -36,6 +36,14 @@ public class AccountIdTests
     }
 
     [Fact]
+    public void Wraps_any_other_guid()
+    {
+        var value = Guid.CreateVersion7();
+
+        Assert.Equal(value, AccountId.From(value).Value);
+    }
+
+    [Fact]
     public void Refuses_an_empty_guid()
     {
         Assert.Throws<ArgumentException>(() => AccountId.From(Guid.Empty));
