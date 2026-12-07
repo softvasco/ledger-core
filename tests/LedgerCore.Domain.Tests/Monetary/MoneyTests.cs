@@ -80,6 +80,29 @@ public class MoneyTests
     }
 
     [Fact]
+    public void Strict_comparisons_are_false_for_equal_amounts()
+    {
+        Assert.False(Eur(2m) < Eur(2m));
+        Assert.False(Eur(2m) > Eur(2m));
+        Assert.True(Eur(2m) <= Eur(2m));
+        Assert.True(Eur(1m) <= Eur(2m));
+        Assert.False(Eur(3m) <= Eur(2m));
+    }
+
+    [Fact]
+    public void Any_amount_sorts_after_null()
+    {
+        Assert.Equal(1, Eur(-5m).CompareTo(null));
+    }
+
+    [Fact]
+    public void Zero_is_not_negative()
+    {
+        Assert.False(Eur(0m).IsNegative);
+        Assert.True(Eur(-0.01m).IsNegative);
+    }
+
+    [Fact]
     public void Negation_flips_the_sign()
     {
         Assert.True((-Eur(5m)).IsNegative);
