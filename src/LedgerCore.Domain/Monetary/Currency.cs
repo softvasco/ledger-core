@@ -6,6 +6,9 @@ namespace LedgerCore.Domain.Monetary;
 /// <summary>An ISO 4217 currency and the number of decimal places it settles in.</summary>
 public sealed record Currency
 {
+    // the table and its constructor only run in the static initialiser, once per test process,
+    // so stryker can't switch these mutants on and reports them as survivors
+    // Stryker disable all
     private static readonly FrozenDictionary<string, Currency> Known = new[]
     {
         new Currency("EUR", 2), new Currency("USD", 2), new Currency("GBP", 2),
@@ -27,6 +30,7 @@ public sealed record Currency
         Code = code;
         MinorUnits = minorUnits;
     }
+    // Stryker restore all
 
     public string Code { get; }
 

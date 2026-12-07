@@ -52,8 +52,8 @@ public class JournalEntryTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(LedgerErrors.UnbalancedCode, result.Error.Code);
-        Assert.Contains("EUR 100.00", result.Error.Message, StringComparison.Ordinal);
-        Assert.Contains("EUR 99.99", result.Error.Message, StringComparison.Ordinal);
+        // the side that's heavier has to be the one called debits, or the message sends people the wrong way
+        Assert.Equal("Debits of EUR 100.00 don't match credits of EUR 99.99.", result.Error.Message);
     }
 
     [Fact]
@@ -75,6 +75,13 @@ public class JournalEntryTests
             [Posting.Debit(_customer, Eur(100m)), Posting.Credit(fxDesk, Usd(100m))],
             _clock);
         Assert.Equal(LedgerErrors.UnbalancedCode, mixed.Error?.Code);
+    }
+
+    [Fact]
+    public void Refuses_a_default_id()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            JournalEntry.Book(default, [Posting.Debit(_cash, Eur(1m)), Posting.Credit(_customer, Eur(1m))], _clock));
     }
 
     [Fact]

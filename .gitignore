@@ -10,3 +10,4 @@ __pycache__/
 .env
 BenchmarkDotNet.Artifacts/
 *.received.json
+StrykerOutput/
