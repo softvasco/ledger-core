@@ -40,9 +40,9 @@ public sealed class ServiceDefaultsTests : IAsyncDisposable
         var client = _factory.CreateClient();
 
         await client.PostAsJsonAsync("/accounts", new OpenAccountRequest("PT50 0002 0123 1234 5678 9015 4", "EUR"), Token);
-        var spans = await SpansOnceAsync(span => span.Kind == ActivityKind.Server);
+        var spans = await SpansOnceAsync(OpenAccountRoute);
 
-        Assert.Contains(spans, span => span.Kind == ActivityKind.Server && Equals(span.GetTagItem("http.route"), "/accounts/"));
+        Assert.Contains(spans, OpenAccountRoute);
     }
 
     [Fact]
@@ -64,6 +64,9 @@ public sealed class ServiceDefaultsTests : IAsyncDisposable
 
         Assert.DoesNotContain(_spans, span => Equals(span.GetTagItem("url.path"), "/health"));
     }
+
+    private static bool OpenAccountRoute(Activity span) =>
+        span.Kind == ActivityKind.Server && Equals(span.GetTagItem("http.route"), "/accounts/");
 
     // the in-memory exporter sits behind a batch processor, so force it out before asserting
     private void Flush() => _factory.Services.GetRequiredService<TracerProvider>().ForceFlush();
