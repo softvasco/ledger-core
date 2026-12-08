@@ -22,7 +22,7 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release -warnaserror
-      - run: dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --results-directory ./coverage
+      - run: dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --coverage-settings tests/coverage.config --results-directory ./coverage
       - name: coverage report
         if: hashFiles('coverage/**/*.cobertura.xml') != ''
         uses: danielpalme/ReportGenerator-GitHub-Action@5f3701a41d14548c9b8e575a5c235230e515cbc0 # v5.6.0
@@ -33,6 +33,13 @@ jobs:
       - name: coverage summary
         if: hashFiles('coverage/report/SummaryGithub.md') != ''
         run: cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+      - name: coverage gate
+        env:
+          MIN_LINE_RATE: "0.80"
+        run: |
+          rate=$(grep -o -m1 'line-rate="[0-9.]*"' coverage/report/Cobertura.xml | head -n1 | cut -d'"' -f2)
+          echo "line coverage $rate, minimum $MIN_LINE_RATE"
+          awk -v rate="$rate" -v min="$MIN_LINE_RATE" 'BEGIN { exit !(rate != "" && rate >= min) }'
       - uses: actions/upload-artifact@v7
         with:
           name: coverage
