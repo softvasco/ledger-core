@@ -61,41 +61,45 @@ public sealed class PostgresEventStore : IEventStore
         }
 
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        // one append at a time, so ReadAll never sees position 8 commit before position 7
-        await using (var lockCommand = new NpgsqlCommand("select pg_advisory_xact_lock(@key)", connection, transaction))
-        {
-            lockCommand.Parameters.AddWithValue("key", AppendLockKey);
-            await lockCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var actualVersion = await CurrentVersionAsync(connection, transaction, stream, cancellationToken)
-            .ConfigureAwait(false);
-        if (actualVersion != expectedVersion)
-        {
-            throw new ConcurrencyConflictException(stream, expectedVersion, actualVersion);
-        }
-
-        await using var batch = new NpgsqlBatch(connection, transaction);
+        // one batch is one implicit transaction in one round trip, so the lock never waits on the network
+        await using var batch = new NpgsqlBatch(connection);
+        var lockCommand = new NpgsqlBatchCommand("select pg_advisory_xact_lock(@key)");
+        lockCommand.Parameters.AddWithValue("key", AppendLockKey);
+        batch.BatchCommands.Add(lockCommand);
+        batch.BatchCommands.Add(StreamCommand(
+            "select coalesce(max(version), 0) from events where stream_category = @category and stream_id = @id",
+            stream));
         var version = expectedVersion;
         foreach (var @event in serialized)
         {
             batch.BatchCommands.Add(InsertCommand(stream, ++version, @event));
         }
 
+        long actualVersion;
         try
         {
-            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            actualVersion = reader.GetInt64(0);
+
+            // read to the end so an insert's error surfaces here and not at dispose
+            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            {
+            }
         }
         catch (PostgresException e)
             when (e is { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: StreamVersionKey })
         {
             // only reachable when something wrote to the stream without taking the append lock
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            var current = await CurrentVersionAsync(connection, null, stream, cancellationToken).ConfigureAwait(false);
+            var current = await CurrentVersionAsync(connection, stream, cancellationToken).ConfigureAwait(false);
             throw new ConcurrencyConflictException(stream, expectedVersion, current);
+        }
+
+        if (actualVersion != expectedVersion)
+        {
+            throw new ConcurrencyConflictException(stream, expectedVersion, actualVersion);
         }
 
         return version;
@@ -149,28 +153,36 @@ public sealed class PostgresEventStore : IEventStore
 
     private static async Task<long> CurrentVersionAsync(
         NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
         StreamId stream,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             "select coalesce(max(version), 0) from events where stream_category = @category and stream_id = @id",
-            connection,
-            transaction);
+            connection);
         command.Parameters.AddWithValue("category", stream.Category);
         command.Parameters.AddWithValue("id", stream.Id);
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
-    private static NpgsqlBatchCommand InsertCommand(StreamId stream, long version, SerializedEvent @event)
+    private static NpgsqlBatchCommand StreamCommand(string sql, StreamId stream)
     {
-        var command = new NpgsqlBatchCommand(
-            """
-            insert into events (stream_category, stream_id, version, event_type, data)
-            values (@category, @id, @version, @type, @data)
-            """);
+        var command = new NpgsqlBatchCommand(sql);
         command.Parameters.AddWithValue("category", stream.Category);
         command.Parameters.AddWithValue("id", stream.Id);
+        return command;
+    }
+
+    // inserts nothing unless the stream ends right before this version, so a conflict writes no row
+    private static NpgsqlBatchCommand InsertCommand(StreamId stream, long version, SerializedEvent @event)
+    {
+        var command = StreamCommand(
+            """
+            insert into events (stream_category, stream_id, version, event_type, data)
+            select @category, @id, @version, @type, @data
+            where (select coalesce(max(version), 0) from events
+                   where stream_category = @category and stream_id = @id) = @version - 1
+            """,
+            stream);
         command.Parameters.AddWithValue("version", version);
         command.Parameters.AddWithValue("type", @event.EventType);
         command.Parameters.AddWithValue("data", NpgsqlDbType.Jsonb, @event.Json);

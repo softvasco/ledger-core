@@ -1,5 +1,8 @@
+using System.Buffers;
 using System.Data;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Domain.Abstractions;
 using LedgerCore.Infrastructure.PersonalData;
@@ -14,9 +17,39 @@ public sealed class SqlServerEventStore : IEventStore
 
     private const string StreamVersionKey = "events_stream_version_key";
     private const int UniqueConstraintViolation = 2627;
+    private const int AppendLockRefused = 51000;
 
-    // two parameters a row, well under the 2,100 SQL Server allows in one command
-    private const int RowsPerInsert = 500;
+    // one round trip, so the append lock is never held while a packet crosses the network
+    private const string AppendBatch =
+        """
+        set nocount on;
+        set xact_abort on;
+        begin transaction;
+
+        -- IDENTITY hands out positions at insert, not at commit, so appends go one at a time
+        declare @lock int;
+        exec @lock = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = -1;
+        if @lock < 0
+            throw 51000, 'sp_getapplock refused the append lock.', 1;
+
+        declare @actual bigint =
+            (select isnull(max(version), 0) from dbo.events where stream_category = @category and stream_id = @id);
+        if @actual <> @expected
+        begin
+            rollback transaction;
+            select @actual;
+            return;
+        end
+
+        -- only insert ... select ... order by promises identity values in that order
+        insert into dbo.events (stream_category, stream_id, version, event_type, data)
+        select @category, @id, version, event_type, data
+        from openjson(@events) with (version bigint, event_type nvarchar(200) '$.type', data nvarchar(max))
+        order by version;
+
+        commit transaction;
+        select @actual;
+        """;
 
     private readonly string _connectionString;
     private readonly IEventSerializer _serializer;
@@ -64,39 +97,34 @@ public sealed class SqlServerEventStore : IEventStore
                 .ConfigureAwait(false);
         }
 
+        var version = expectedVersion + serialized.Length;
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken)
-            .ConfigureAwait(false);
+        await using var command = new SqlCommand(AppendBatch, connection);
+        command.Parameters.Add("@resource", SqlDbType.NVarChar, 255).Value = AppendLockResource;
+        AddStream(command.Parameters, stream);
+        command.Parameters.Add("@expected", SqlDbType.BigInt).Value = expectedVersion;
+        command.Parameters.Add("@events", SqlDbType.NVarChar, -1).Value = ToJson(serialized, expectedVersion);
 
-        // IDENTITY hands out positions at insert, not at commit, so appends go one at a time
-        await TakeAppendLockAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-
-        var actualVersion = await CurrentVersionAsync(connection, transaction, stream, cancellationToken)
-            .ConfigureAwait(false);
-        if (actualVersion != expectedVersion)
-        {
-            throw new ConcurrencyConflictException(stream, expectedVersion, actualVersion);
-        }
-
-        var version = expectedVersion;
+        long actualVersion;
         try
         {
-            foreach (var chunk in serialized.Chunk(RowsPerInsert))
-            {
-                await InsertAsync(connection, transaction, stream, version, chunk, cancellationToken)
-                    .ConfigureAwait(false);
-                version += chunk.Length;
-            }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            actualVersion = (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
+        catch (SqlException e) when (e.Number == AppendLockRefused)
+        {
+            throw new InvalidOperationException("sp_getapplock refused the append lock.", e);
         }
         catch (SqlException e)
             when (e.Number == UniqueConstraintViolation && e.Message.Contains(StreamVersionKey, StringComparison.Ordinal))
         {
             // only reachable when something wrote to the stream without taking the append lock
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            var current = await CurrentVersionAsync(connection, null, stream, cancellationToken).ConfigureAwait(false);
+            var current = await CurrentVersionAsync(connection, stream, cancellationToken).ConfigureAwait(false);
             throw new ConcurrencyConflictException(stream, expectedVersion, current);
+        }
+
+        if (actualVersion != expectedVersion)
+        {
+            throw new ConcurrencyConflictException(stream, expectedVersion, actualVersion);
         }
 
         return version;
@@ -156,73 +184,37 @@ public sealed class SqlServerEventStore : IEventStore
         parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = stream.Id;
     }
 
-    private static async Task TakeAppendLockAsync(
-        SqlConnection connection,
-        SqlTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new SqlCommand("sp_getapplock", connection, transaction)
-        {
-            CommandType = CommandType.StoredProcedure,
-        };
-        command.Parameters.Add("@Resource", SqlDbType.NVarChar, 255).Value = AppendLockResource;
-        command.Parameters.Add("@LockMode", SqlDbType.VarChar, 32).Value = "Exclusive";
-        command.Parameters.Add("@LockOwner", SqlDbType.VarChar, 32).Value = "Transaction";
-        command.Parameters.Add("@LockTimeout", SqlDbType.Int).Value = -1;
-        var result = command.Parameters.Add("@Result", SqlDbType.Int);
-        result.Direction = ParameterDirection.ReturnValue;
-
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-
-        // 0 and 1 mean granted; anything negative is a timeout, deadlock or error
-        if ((int)result.Value < 0)
-        {
-            throw new InvalidOperationException($"sp_getapplock refused the append lock ({result.Value}).");
-        }
-    }
-
     private static async Task<long> CurrentVersionAsync(
         SqlConnection connection,
-        SqlTransaction? transaction,
         StreamId stream,
         CancellationToken cancellationToken)
     {
         await using var command = new SqlCommand(
             "select isnull(max(version), 0) from dbo.events where stream_category = @category and stream_id = @id",
-            connection,
-            transaction);
+            connection);
         AddStream(command.Parameters, stream);
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
-    private static async Task InsertAsync(
-        SqlConnection connection,
-        SqlTransaction transaction,
-        StreamId stream,
-        long versionBefore,
-        SerializedEvent[] events,
-        CancellationToken cancellationToken)
+    private static string ToJson(SerializedEvent[] events, long versionBefore)
     {
-        var rows = string.Join(", ", events.Select((_, i) => $"({versionBefore + i + 1}, @type{i}, @data{i})"));
-
-        // only insert ... select ... order by promises identity values in that order
-        await using var command = new SqlCommand(
-            $"""
-            insert into dbo.events (stream_category, stream_id, version, event_type, data)
-            select @category, @id, version, event_type, data
-            from (values {rows}) as batch (version, event_type, data)
-            order by version
-            """,
-            connection,
-            transaction);
-        AddStream(command.Parameters, stream);
-        for (var i = 0; i < events.Length; i++)
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            command.Parameters.Add($"@type{i}", SqlDbType.NVarChar, 200).Value = events[i].EventType;
-            command.Parameters.Add($"@data{i}", SqlDbType.NVarChar, -1).Value = events[i].Json;
+            writer.WriteStartArray();
+            for (var i = 0; i < events.Length; i++)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("version", versionBefore + i + 1);
+                writer.WriteString("type", events[i].EventType);
+                writer.WriteString("data", events[i].Json);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
         }
 
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private static async Task<string> ReadSchemaAsync(CancellationToken cancellationToken)
