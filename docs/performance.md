@@ -6,17 +6,17 @@ Numbers for the PostgreSQL and SQL Server event stores and for the SQL Server re
 
 | Benchmark | PostgreSQL | SQL Server | PostgreSQL allocated | SQL Server allocated |
 |---|---:|---:|---:|---:|
-| Append one event to a new stream | 2.427 ms | 2.401 ms | 9.1 KB | 15.42 KB |
-| Append ten events in one call | 2.579 ms | 2.491 ms | 31.65 KB | 22.46 KB |
-| Read a stream of 1,000 events | 1.932 ms | 5.458 ms | 734.9 KB | 1152.88 KB |
+| Append one event to a new stream | 0.844 ms | 2.401 ms | 9.38 KB | 15.42 KB |
+| Append ten events in one call | 2.909 ms | 2.491 ms | 34.91 KB | 22.46 KB |
+| Read a stream of 1,000 events | 2.084 ms | 5.458 ms | 737.5 KB | 1152.88 KB |
 
-Run on 2026-10-26:
+Setup:
 
 - AMD Ryzen 7 7840HS, 8 cores, Windows 11
-- .NET 10.0.14, BenchmarkDotNet 0.15.8, 3 warmup and 15 measured iterations
+- .NET 10.0.15 (10.0.14 for the first runs), BenchmarkDotNet 0.15.8, 3 warmup and 15 measured iterations
 - PostgreSQL 18 (alpine image) and SQL Server 2022 (`mssql/server:2022-latest`) in Docker 29.7.2 on the same laptop, started by Testcontainers
 
-The SQL Server column is from 2026-12-09 (.NET 10.0.15), after the append became one batch; the appends had a spread of about 0.5 ms that run, so read them as "about the same as PostgreSQL". The PostgreSQL numbers are a little slower than the first run on 2026-10-05 (1.789 ms for one event then). Same code and machine, so compare the two engines within one run, not across dates.
+The table is from 2026-12-09 (.NET 10.0.15), after both appends became one batch. The SQL Server appends had a spread of about 0.5 ms in that run. Before the change, main on the same day gave 2.017 ms and 2.851 ms for the PostgreSQL appends. On 2026-10-26 the PostgreSQL numbers were a little slower than the first run on 2026-10-05 (1.789 ms for one event then). Same code and machine, so compare the two engines within one run, not across dates.
 
 ## What the numbers say
 
@@ -24,7 +24,9 @@ An append is a fixed number of round trips whatever the batch size: open a poole
 
 That only held for PostgreSQL at first. The SQL Server store sent one insert per event, and ten events took 10.579 ms against 4.670 ms for one. Then it inserted the whole batch in one `insert ... select ... order by`, and ten events took 5.074 ms. The `order by` is there because SQL Server only promises identity values in a given order for an insert with a select and an order by, and positions inside one append must follow the versions.
 
-A single append on SQL Server cost about 1.9 ms more than on PostgreSQL. It wasn't `sp_getapplock`: it was five round trips of about 0.7 ms each to SQL Server in Docker on this machine. Since 2026-12-09 the SQL Server append is one batch (lock, version check, insert from one `OPENJSON` parameter, commit), one event takes 2.401 ms and ten take 2.491 ms. See [where the 43 ms went](#where-the-43-ms-went) for what that did to transfers.
+A single append on SQL Server cost about 1.9 ms more than on PostgreSQL on 2026-10-26. It wasn't `sp_getapplock`: it was five round trips of about 0.7 ms each to SQL Server in Docker on this machine. Since 2026-12-09 the SQL Server append is one batch (lock, version check, insert from one `OPENJSON` parameter, commit), one event takes 2.401 ms and ten take 2.491 ms. See [where the 43 ms went](#where-the-43-ms-went) for what that did to transfers.
+
+PostgreSQL got the same change: the lock, the version check and the inserts go in one `NpgsqlBatch` without an explicit transaction, which PostgreSQL runs as one implicit transaction, and each insert only writes if the stream ends right before it. One event went from 2.017 ms to 0.844 ms. Ten events stayed at about 2.9 ms, so there the inserts themselves are the cost, not the round trips.
 
 The append lock makes appends run one at a time across all streams, on both engines. The transfers load test below measures it on SQL Server: about 300 appends a second while the lock was held across round trips, and at least 675 (135 transfers of five appends) since the append is one batch. That is plenty for this project. The reason for the lock is in the post on [append order](https://softvasco.github.io/2026/10/event-store-append-order/).
 
