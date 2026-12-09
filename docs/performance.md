@@ -48,6 +48,30 @@ The three reads now use `EF.CompileAsyncQuery`. EF Core caches translated querie
 
 The optional date filters became `from == null || occurred_at >= from` inside the compiled query, so there is one plan whatever filters a caller sends. That costs nothing here: the primary key (account, version) narrows every statement read to one account before the dates are checked, and the date range is only a little slower than the first page. I didn't add an index on `occurred_at` for the same reason. It would start to matter for accounts with many thousands of lines and a narrow range, and these numbers don't show that yet.
 
+## Transfers through the API
+
+`benchmarks/LedgerCore.LoadTest` gets a token from Keycloak with the `ledger-dev` client, opens two accounts per client, puts money in the first one, and then has each client post transfers of 0.01 EUR one after another, each with its own `Idempotency-Key`. I wrote it by hand like the mcp-kit one instead of using NBomber, which needs a commercial licence outside personal use. k6 would also do. All I need is throughput and three percentiles.
+
+| Clients | Transfers/s | p50 ms | p95 ms | p99 ms | Not 201 |
+|---:|---:|---:|---:|---:|---|
+| 1 | 22 | 42.78 | 61.22 | 75.79 | 0 |
+| 8 | 53 | 146.47 | 196.70 | 228.91 | 0 |
+| 32 | 61 | 507.32 | 627.71 | 708.98 | 0 |
+| 8, all on one pair of accounts | 117 | 48.28 | 118.42 | 148.08 | 409: 1139 of 1600 |
+
+Run on 2026-12-09: same laptop, .NET 10.0.15, the API in Release on SQL Server 2022 in Docker, Keycloak 26.6 in Docker, 200 transfers per client after 30 warm-up transfers. The API runs with `RateLimiting__PermitLimit=1000000`, because every client uses the same `ledger-dev` token and would otherwise share its 600 calls a minute.
+
+- On the happy path, a transfer appends five times (`Requested`, the withdrawal, `SourceDebited`, the deposit, `Completed`; ADR 0011) and stores its idempotency key. Throughput stops at about 60 transfers a second whatever the number of clients, which is about 300 appends a second. That fits the single append lock per database (ADR 0014): more clients only make the queue longer, and the median goes from 43 ms to 507 ms.
+- With one client a transfer takes 43 ms, much more than five appends at about 4 to 5 ms each from the table above. I haven't profiled the rest yet. That is the next task.
+- When every client moves money between the same two accounts, 1139 of 1600 transfers get a 409: two transfers read the same account version and the second append fails the optimistic concurrency check. Nothing is lost or doubled (the 409 is the API saying "retry"), but a client hammering one account sees mostly conflicts. Throughput looks higher only because a 409 returns early.
+
+To run it, start SQL Server and Keycloak (README, Quickstart), then the API with the rate limit raised, then:
+
+```bash
+dotnet run -c Release --project benchmarks/LedgerCore.LoadTest -- --clients 1,8,32 --transfers 200 --warmup 30
+dotnet run -c Release --project benchmarks/LedgerCore.LoadTest -- --clients 8 --transfers 200 --warmup 30 --shared
+```
+
 ## Running them
 
 ```bash
