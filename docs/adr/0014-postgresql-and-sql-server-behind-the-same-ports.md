@@ -40,3 +40,4 @@ The SQL Server tests run with READ_COMMITTED_SNAPSHOT on, because then readers b
 - The contract tests are what keeps the two equal. A difference that no test covers will drift.
 - Amounts come back from SQL Server with the scale of the column (`decimal(19, 4)`, so `100.0000`), while the in-memory read model keeps the scale the client sent. The API writes every amount with the currency's minor units, so both answer `100.00`. A test in the stored API contract checks the JSON text on both engines, because comparing decimals would call `100.0000` and `100` equal.
 - Picking an engine is configuration, not a build flag, so one image runs on either.
+- The append lock is held for the whole append, network included, so an append has to be one round trip on both engines. When it took the lock in one round trip and committed four later, transfers on SQL Server stopped at about 60 a second; as one batch they reach 135 (2026-12-09, `docs/performance.md`).
