@@ -6,9 +6,9 @@ Numbers for the PostgreSQL and SQL Server event stores and for the SQL Server re
 
 | Benchmark | PostgreSQL | SQL Server | PostgreSQL allocated | SQL Server allocated |
 |---|---:|---:|---:|---:|
-| Append one event to a new stream | 2.427 ms | 4.310 ms | 9.1 KB | 14.59 KB |
-| Append ten events in one call | 2.579 ms | 5.074 ms | 31.65 KB | 25.34 KB |
-| Read a stream of 1,000 events | 1.932 ms | 4.734 ms | 734.9 KB | 1150.71 KB |
+| Append one event to a new stream | 2.427 ms | 2.401 ms | 9.1 KB | 15.42 KB |
+| Append ten events in one call | 2.579 ms | 2.491 ms | 31.65 KB | 22.46 KB |
+| Read a stream of 1,000 events | 1.932 ms | 5.458 ms | 734.9 KB | 1152.88 KB |
 
 Run on 2026-10-26:
 
@@ -16,17 +16,17 @@ Run on 2026-10-26:
 - .NET 10.0.14, BenchmarkDotNet 0.15.8, 3 warmup and 15 measured iterations
 - PostgreSQL 18 (alpine image) and SQL Server 2022 (`mssql/server:2022-latest`) in Docker 29.7.2 on the same laptop, started by Testcontainers
 
-The PostgreSQL numbers are a little slower than the first run on 2026-10-05 (1.789 ms for one event then). Same code and machine, so compare the two engines within one run, not across dates.
+The SQL Server column is from 2026-12-09 (.NET 10.0.15), after the append became one batch; the appends had a spread of about 0.5 ms that run, so read them as "about the same as PostgreSQL". The PostgreSQL numbers are a little slower than the first run on 2026-10-05 (1.789 ms for one event then). Same code and machine, so compare the two engines within one run, not across dates.
 
 ## What the numbers say
 
 An append is a fixed number of round trips whatever the batch size: open a pooled connection, begin, take the append lock, check the stream version, insert the batch, commit. Callers that have several events for the same stream should hand them over in one call.
 
-That only held for PostgreSQL at first. The SQL Server store sent one insert per event, and ten events took 10.579 ms against 4.670 ms for one. It now inserts the whole batch in one `insert ... select ... order by` (500 rows per statement, which stays under SQL Server's 2,100 parameter limit), and ten events take 5.074 ms. The `order by` is there because SQL Server only promises identity values in a given order for an insert with a select and an order by, and positions inside one append must follow the versions.
+That only held for PostgreSQL at first. The SQL Server store sent one insert per event, and ten events took 10.579 ms against 4.670 ms for one. Then it inserted the whole batch in one `insert ... select ... order by`, and ten events took 5.074 ms. The `order by` is there because SQL Server only promises identity values in a given order for an insert with a select and an order by, and positions inside one append must follow the versions.
 
-A single append on SQL Server costs about 1.9 ms more than on PostgreSQL with the same round trips. I haven't profiled where that goes yet; `sp_getapplock` is a stored procedure call where PostgreSQL takes an advisory lock inside a plain select, and that is the first thing I'd measure.
+A single append on SQL Server cost about 1.9 ms more than on PostgreSQL. It wasn't `sp_getapplock`: it was five round trips of about 0.7 ms each to SQL Server in Docker on this machine. Since 2026-12-09 the SQL Server append is one batch (lock, version check, insert from one `OPENJSON` parameter, commit), one event takes 2.401 ms and ten take 2.491 ms. See [where the 43 ms went](#where-the-43-ms-went) for what that did to transfers.
 
-The append lock makes appends run one at a time across all streams, on both engines. I haven't measured concurrent appends yet, but on this machine a single database should top out near 400 appends a second on PostgreSQL and near 230 on SQL Server. That is plenty for this project. The reason for the lock is in the post on [append order](https://softvasco.github.io/2026/10/event-store-append-order/).
+The append lock makes appends run one at a time across all streams, on both engines. The transfers load test below measures it on SQL Server: about 300 appends a second while the lock was held across round trips, and at least 675 (135 transfers of five appends) since the append is one batch. That is plenty for this project. The reason for the lock is in the post on [append order](https://softvasco.github.io/2026/10/event-store-append-order/).
 
 Reading 1,000 events takes about 1.9 µs per event on PostgreSQL and 4.7 µs on SQL Server, JSON deserialization included. SQL Server keeps the event JSON in `nvarchar(max)`, which is UTF-16, so mostly ASCII JSON comes back at about twice the bytes, and the read allocates about 1.15 KB per event against 0.73 KB. With snapshots every 100 events (the default), loading an account reads at most 99 events after the snapshot, so the gap is small in practice.
 
@@ -62,8 +62,21 @@ The optional date filters became `from == null || occurred_at >= from` inside th
 Run on 2026-12-09: same laptop, .NET 10.0.15, the API in Release on SQL Server 2022 in Docker, Keycloak 26.6 in Docker, 200 transfers per client after 30 warm-up transfers. The API runs with `RateLimiting__PermitLimit=1000000`, because every client uses the same `ledger-dev` token and would otherwise share its 600 calls a minute.
 
 - On the happy path, a transfer appends five times (`Requested`, the withdrawal, `SourceDebited`, the deposit, `Completed`; ADR 0011) and stores its idempotency key. Throughput stops at about 60 transfers a second whatever the number of clients, which is about 300 appends a second. That fits the single append lock per database (ADR 0014): more clients only make the queue longer, and the median goes from 43 ms to 507 ms.
-- With one client a transfer takes 43 ms, much more than five appends at about 4 to 5 ms each from the table above. I haven't profiled the rest yet. That is the next task.
 - When every client moves money between the same two accounts, 1139 of 1600 transfers get a 409: two transfers read the same account version and the second append fails the optimistic concurrency check. Nothing is lost or doubled (the 409 is the API saying "retry"), but a client hammering one account sees mostly conflicts. Throughput looks higher only because a 409 returns early.
+
+### Where the 43 ms went
+
+With one client, SQL Server's own numbers (`sys.dm_exec_query_stats` after 200 transfers) put every statement under 1 ms, and the slowest, reading an account's events after its snapshot, at 0.78 ms. The time was in the round trips. A `select 1` from the API's machine to SQL Server in Docker takes 0.71 ms here, and a transfer made about 40 of them. Each append made five (begin, `sp_getapplock`, version check, insert, commit), and four of those ran while it held the append lock. So the lock was held for about 3 ms of network time per append, and that is the ceiling: 5 appends x 3 ms is about 15 ms of lock per transfer, so at most about 65 transfers a second.
+
+The append is now one T-SQL batch: it takes the lock, checks the version, inserts the events from one JSON parameter through `OPENJSON` and commits. It returns the version it found, so a conflict needs no extra query. The lock is now held only while SQL Server works.
+
+| Clients | Before: transfers/s | Before: p50 ms | After: transfers/s | After: p50 ms | After: p95 ms |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 26 | 37.87 | 37 | 26.17 | 33.46 |
+| 8 | 59 | 127.63 | 124 | 60.20 | 96.10 |
+| 32 | 59 | 511.86 | 135 | 228.31 | 289.86 |
+
+Both runs on 2026-12-09, back to back on a fresh database, same setup as above. The ceiling more than doubles. One client still makes about 20 round trips per transfer (loading three accounts, the idempotency key, the read model), so on a database in another data centre the gap would be larger, not smaller.
 
 To run it, start SQL Server and Keycloak (README, Quickstart), then the API with the rate limit raised, then:
 
