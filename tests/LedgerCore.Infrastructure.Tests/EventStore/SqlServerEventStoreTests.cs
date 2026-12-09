@@ -106,7 +106,7 @@ public class SqlServerEventStoreTests(SqlServerFixture fixture)
         Assert.Equal((0L, 1L), (conflict.ExpectedVersion, conflict.ActualVersion));
     }
 
-    // more events than one insert statement takes, so the append is split
+    // more events than one command could take as separate parameters (SQL Server allows 2,100)
     [Fact]
     public async Task A_large_append_keeps_versions_and_positions_in_the_order_given()
     {
