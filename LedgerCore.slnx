@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/LedgerCore.Benchmarks/LedgerCore.Benchmarks.csproj" />
+    <Project Path="benchmarks/LedgerCore.LoadTest/LedgerCore.LoadTest.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/LedgerCore.Admin/LedgerCore.Admin.csproj" />
