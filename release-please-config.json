@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "5d3788cd25a3752c4d1b9e669eebac4ad7995ca5",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "ledger-core",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["Directory.Build.props"]
+    }
+  }
+}
