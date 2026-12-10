@@ -22,7 +22,7 @@
     <!-- pinned past CVE-2026-128145 and CVE-2026-136568 until SqlClient, Aspire and bunit catch up -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(DotNetPackagesVersion)" />
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(DotNetPackagesVersion)" />
