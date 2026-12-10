@@ -45,7 +45,7 @@ Done:
 - Telemetry from `LedgerCore.ServiceDefaults`: OpenTelemetry traces, metrics and logs for ASP.NET Core, HttpClient, the runtime and every command (`LedgerCore.Application` spans), sent over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `/health` runs every check, `/alive` only the liveness one, and neither shows up in traces.
 - Ledger metrics on the `LedgerCore.Application` meter: `ledger.transfers` counts transfers that reached a final status, tagged `completed`, `failed` or `compensated`, so its rate is transfers per second; `ledger.projection.lag` is the time in seconds from an event occurring to a read model applying it, tagged with the projection. A rebuild records no lag, because the events it replays are old by design.
 - What counts as the API contract, which changes break it, and how a v2 would sit next to v1: [docs/api.md](docs/api.md).
-- Eight gates before a merge (warnings as errors, an 80% coverage floor, layer rules, .NET 11, gitleaks, an 85% mutation score on the domain, CodeQL, a ZAP API scan). What each checks and how to run it locally: [docs/quality.md](docs/quality.md).
+- Nine gates before a merge (warnings as errors, an 80% coverage floor, layer rules, .NET 11, gitleaks, an 85% mutation score on the domain, CodeQL, a ZAP API scan, Conventional Commit PR titles). What each checks and how to run it locally: [docs/quality.md](docs/quality.md).
 
 Coming next:
 - Transactional outbox (built on outbox-kit), then Azure Service Bus.
