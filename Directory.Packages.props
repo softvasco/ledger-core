@@ -2,8 +2,8 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <DotNetPackagesVersion>10.0.13</DotNetPackagesVersion>
-    <DotNetPackagesVersion Condition="'$(DotNetVersion)' == '11'">11.0.0</DotNetPackagesVersion>
+    <DotNetPackagesVersion>10.0.16</DotNetPackagesVersion>
+    <DotNetPackagesVersion Condition="'$(DotNetVersion)' == '11'">11.0.1</DotNetPackagesVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="13.6.5" />
@@ -19,7 +19,10 @@
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="FsCheck.Xunit.v3" Version="3.4.0" />
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <!-- pinned past CVE-2026-128145 and CVE-2026-136568 until SqlClient, Aspire and bunit catch up -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(DotNetPackagesVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(DotNetPackagesVersion)" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(DotNetPackagesVersion)" />
@@ -40,7 +43,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Scalar.AspNetCore" Version="2.17.14" />
     <!-- SqlClient 7.1.1 still pulls 9.0.18, which has two open advisories -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Testcontainers.MsSql" Version="4.15.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.15.0" />
     <PackageVersion Include="Testcontainers.ServiceBus" Version="4.15.0" />
