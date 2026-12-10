@@ -17,6 +17,7 @@ What blocks a merge, what each check is for, and how to run it before you push. 
 | Mutation | `mutation` | the domain mutation score drops under 85% |
 | CodeQL | `codeql` | a security or quality alert, with the `security-and-quality` queries |
 | API scan | `zap` | OWASP ZAP reports a failing rule against the OpenAPI document |
+| PR title | `pr-title` | the title isn't a Conventional Commit with a lower case summary |
 
 ## Build
 
@@ -86,3 +87,7 @@ gitleaks scans the whole history in CI. The same check is worth running before a
 ```sh
 gitleaks git .
 ```
+
+## Pull request titles
+
+Pull requests are merged with a merge commit, not squashed, so release-please builds the changelog from the commits on the branch. The title check keeps the pull request list in the same format, and it is the one rule a contributor without the local commit hook still sees. Allowed types are the ones in `.github/workflows/pr-title.yml`.

@@ -20,4 +20,8 @@ dotnet test
 
 ## Commits and pull requests
 
-Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, with a scope when it helps (`feat(domain): ...`). CI must be green before merge.
+Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, with a scope when it helps (`feat(domain): ...`). The pull request title follows the same format, and CI checks it. CI must be green before merge.
+
+## Releases
+
+release-please reads the commits on main and keeps a release pull request open with the next version and the changelog. `feat` bumps the minor version, `fix` the patch, and a `!` or `BREAKING CHANGE:` footer the major. Merging that pull request tags the release. The version lives in `Directory.Build.props`, so don't change it by hand.
