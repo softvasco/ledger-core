@@ -16,6 +16,10 @@
     <PackageReference Include="Aspire.Hosting.SqlServer" />
     <!-- pinning is off here, so the fixed version needs a direct reference -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" VersionOverride="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics" VersionOverride="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging" VersionOverride="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
