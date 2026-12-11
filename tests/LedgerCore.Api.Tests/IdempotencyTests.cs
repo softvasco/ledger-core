@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LedgerCore.Api.Accounts;
+using LedgerCore.Api.Security;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Application.Projections;
 using LedgerCore.Domain.Abstractions;
@@ -37,6 +38,22 @@ public sealed class IdempotencyTests : IAsyncDisposable
         Assert.Equal(await first.Content.ReadAsStringAsync(Token), await retry.Content.ReadAsStringAsync(Token));
         Assert.True(retry.Headers.Contains("Idempotent-Replayed"));
         Assert.Equal(50m, await BalanceAsync(client, account));
+    }
+
+    [Fact]
+    public async Task Two_callers_can_use_the_same_key_without_seeing_each_others_response()
+    {
+        using var first = _factory.CreateClient();
+        first.DefaultRequestHeaders.Authorization = LedgerApi.Caller(roles: ApiAuthorization.OperatorRole, subject: "service-a");
+        using var second = _factory.CreateClient();
+        second.DefaultRequestHeaders.Authorization = LedgerApi.Caller(roles: ApiAuthorization.OperatorRole, subject: "service-b");
+        var account = await OpenAsync(first);
+
+        await PostAsync(first, $"/accounts/{account}/deposits", new AmountRequest(50m, "EUR"), "deposit-1");
+        var other = await PostAsync(second, $"/accounts/{account}/deposits", new AmountRequest(50m, "EUR"), "deposit-1");
+
+        Assert.False(other.Headers.Contains("Idempotent-Replayed"));
+        Assert.Equal(100m, await BalanceAsync(first, account));
     }
 
     [Fact]
