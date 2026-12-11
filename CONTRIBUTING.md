@@ -24,4 +24,4 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, 
 
 ## Releases
 
-release-please reads the commits on main and keeps a release pull request open with the next version and the changelog. `feat` bumps the minor version, `fix` the patch, and a `!` or `BREAKING CHANGE:` footer the major. Merging that pull request tags the release. The version lives in `Directory.Build.props`, so don't change it by hand.
+release-please reads the commits on main and keeps a release pull request open with the next version and the changelog. `feat` bumps the minor version, `fix` the patch, and a `!` or `BREAKING CHANGE:` footer the major. Merging that pull request tags the release. The version lives in `Directory.Build.props`, so don't change it by hand. The same run builds `ghcr.io/softvasco/ledger-core-api` and `ghcr.io/softvasco/ledger-core-admin` from the tag with `dotnet publish -t:PublishContainer`, so there is no Dockerfile to keep in step.

@@ -1,6 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
+    <ContainerRepository>softvasco/ledger-core-admin</ContainerRepository>
+    <!-- chiseled: no shell, runs as non-root; -extra keeps ICU and tzdata for formatting and time zones -->
+    <ContainerFamily>noble-chiseled-extra</ContainerFamily>
+  </PropertyGroup>
+  <ItemGroup>
+    <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/softvasco/ledger-core" />
+  </ItemGroup>
+  <PropertyGroup>
     <IsPackable>false</IsPackable>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
