@@ -1,11 +1,14 @@
 # LedgerCore
 
 [![ci](https://github.com/softvasco/ledger-core/actions/workflows/ci.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/ci.yml)
+[![codeql](https://github.com/softvasco/ledger-core/actions/workflows/codeql.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/codeql.yml)
+[![zap api scan](https://github.com/softvasco/ledger-core/actions/workflows/zap.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/zap.yml)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
 [![license](https://img.shields.io/github/license/softvasco/ledger-core)](LICENSE)
 
 An event-sourced, double-entry banking ledger in .NET 10. Every movement debits one account and credits another, nothing is ever updated in place, and any balance can be rebuilt from the events that produced it.
 
-Work in progress. The domain model, the event store (PostgreSQL or SQL Server), the command and query layer and the HTTP API are in place; the transactional outbox is next.
+The domain model, the event store (PostgreSQL or SQL Server), commands and queries, transfers, read models, the HTTP API with its back office, and the quality gates are in place, and releases publish container images. The integration event contracts and a Service Bus sender exist, but nothing publishes yet: that waits for the outbox, built on outbox-kit after v1.0.
 
 ![The back office: an account's balance and every event that produced it](docs/images/admin-account-history.png)
 
@@ -48,6 +51,7 @@ Done:
 - Nine gates before a merge (warnings as errors, an 80% coverage floor, layer rules, .NET 11, gitleaks, an 85% mutation score on the domain, CodeQL, a ZAP API scan, Conventional Commit PR titles). What each checks and how to run it locally: [docs/quality.md](docs/quality.md).
 
 Coming next:
+- v1.0.0, cut by release-please.
 - Transactional outbox (built on outbox-kit), then Azure Service Bus.
 - Outbox lag next to the other metrics once events go out.
 
@@ -60,7 +64,7 @@ flowchart LR
     app --> domain[LedgerCore.Domain<br/>aggregates, value objects, events]
     app --> ports{{ports}}
     infra[LedgerCore.Infrastructure] -. implements .-> ports
-    infra --> es[(PostgreSQL or SQL Server<br/>event store + outbox)]
+    infra --> es[(PostgreSQL or SQL Server<br/>event store)]
     infra --> rm[(SQL Server<br/>read models)]
     infra --> bus[[Azure Service Bus]]
 ```
