@@ -20,6 +20,7 @@ internal static class IdempotencyFilter
     public const string KeyReusedCode = "idempotency.key_reused";
 
     public const int MaxKeyLength = 255;
+    private const string SubjectClaim = "sub";
 
     private static readonly Type[] NotPartOfTheRequest = [typeof(CancellationToken), typeof(HttpContext), typeof(HttpRequest)];
 
@@ -56,6 +57,7 @@ internal static class IdempotencyFilter
             return await ProblemAsync(http, StatusCodes.Status400BadRequest, InvalidKeyCode, $"Send one {KeyHeader} of 1 to {MaxKeyLength} characters.");
         }
 
+        key = ScopedToCaller(http, key);
         var store = http.RequestServices.GetRequiredService<IIdempotencyStore>();
         switch (await store.ClaimAsync(key, Fingerprint(context, requestArguments), http.RequestAborted))
         {
@@ -121,6 +123,18 @@ internal static class IdempotencyFilter
 
         response.Headers[ReplayedHeader] = "true";
         await response.Body.WriteAsync(stored.Body, context.RequestAborted);
+    }
+
+    // two callers picking the same key must not get each other's response; hashed so the stored key keeps a fixed length
+    private static string ScopedToCaller(HttpContext http, string key)
+    {
+        if (http.User.FindFirst(SubjectClaim)?.Value is not { Length: > 0 } subject)
+        {
+            return key;
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{subject}\n{key}"));
+        return Convert.ToHexStringLower(hash);
     }
 
     // bound arguments rather than raw body bytes, so in-process callers fingerprint the same way

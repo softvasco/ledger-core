@@ -28,7 +28,7 @@ The usual answer, used by Stripe and written up in the IETF draft for an `Idempo
 ## Consequences
 
 - Clients that want safe retries send a fresh key per operation (a UUID is fine) and reuse it only for retries of that operation.
-- Keys are not scoped to a caller yet, because the API has no authentication. Once it does, the key has to include the caller, or two clients that pick the same key would see each other's responses.
+- Keys are scoped to the caller. Since the API takes bearer tokens (ADR 0019), the stored key is a SHA-256 of the token's `sub` and the client's key, so two clients that pick the same key don't see each other's responses, and the column keeps a fixed length. A request without a subject keeps the raw key. (Updated 2026-12-11.)
 - The response is buffered in memory to store it. Ledger responses are small, so that is fine here; an endpoint that streams large bodies would need to skip the middleware.
 - The claim and the command are not in one transaction. If the process dies after the command commits and before the response is stored, the key frees up after the lock timeout and a retry runs the command again. Closing that gap means storing the response in the same transaction as the events, which waits for the outbox work.
 - Expired rows stay in the table until a key is reused. A cleanup job is cheap to add when the table grows.
