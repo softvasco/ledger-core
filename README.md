@@ -1,11 +1,14 @@
 # LedgerCore
 
 [![ci](https://github.com/softvasco/ledger-core/actions/workflows/ci.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/ci.yml)
+[![codeql](https://github.com/softvasco/ledger-core/actions/workflows/codeql.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/codeql.yml)
+[![zap api scan](https://github.com/softvasco/ledger-core/actions/workflows/zap.yml/badge.svg)](https://github.com/softvasco/ledger-core/actions/workflows/zap.yml)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
 [![license](https://img.shields.io/github/license/softvasco/ledger-core)](LICENSE)
 
 An event-sourced, double-entry banking ledger in .NET 10. Every movement debits one account and credits another, nothing is ever updated in place, and any balance can be rebuilt from the events that produced it.
 
-Work in progress. The domain model, the event store (PostgreSQL or SQL Server), the command and query layer and the HTTP API are in place; the transactional outbox is next.
+The domain model, the event store (PostgreSQL or SQL Server), commands and queries, transfers, read models, the HTTP API with its back office, and the quality gates are in place, and releases publish container images. The integration event contracts and a Service Bus sender exist, but nothing publishes yet: that waits for the outbox, built on outbox-kit after v1.0.
 
 ![The back office: an account's balance and every event that produced it](docs/images/admin-account-history.png)
 
@@ -48,6 +51,7 @@ Done:
 - Nine gates before a merge (warnings as errors, an 80% coverage floor, layer rules, .NET 11, gitleaks, an 85% mutation score on the domain, CodeQL, a ZAP API scan, Conventional Commit PR titles). What each checks and how to run it locally: [docs/quality.md](docs/quality.md).
 
 Coming next:
+- v1.0.0, cut by release-please.
 - Transactional outbox (built on outbox-kit), then Azure Service Bus.
 - Outbox lag next to the other metrics once events go out.
 
@@ -60,12 +64,25 @@ flowchart LR
     app --> domain[LedgerCore.Domain<br/>aggregates, value objects, events]
     app --> ports{{ports}}
     infra[LedgerCore.Infrastructure] -. implements .-> ports
-    infra --> es[(PostgreSQL or SQL Server<br/>event store + outbox)]
+    infra --> es[(PostgreSQL or SQL Server<br/>event store)]
     infra --> rm[(SQL Server<br/>read models)]
     infra --> bus[[Azure Service Bus]]
 ```
 
-The Domain project has no dependencies at all. Application talks to the outside world only through interfaces it owns, and Infrastructure implements them. Design decisions are in [docs/adr](docs/adr/README.md), starting with [why the ledger is event sourced](docs/adr/0002-event-sourcing-for-the-ledger.md).
+The Domain project has no dependencies at all. Application talks to the outside world only through interfaces it owns, and Infrastructure implements them.
+
+## Design decisions
+
+All twenty are in [docs/adr](docs/adr/README.md). The ones I would ask about in a review:
+
+- [Event sourced](docs/adr/0002-event-sourcing-for-the-ledger.md), on [my own store](docs/adr/0005-own-event-store-on-postgresql.md) rather than Marten or KurrentDB: append order, the global position and snapshots are the interesting part, so they are written here.
+- [One append lock per database](docs/adr/0014-postgresql-and-sql-server-behind-the-same-ports.md), because identity values commit out of order and a reader following the global position would skip one for good. It caps throughput, and `docs/performance.md` says by how much.
+- [The balance lives on the account stream](docs/adr/0006-balance-on-the-account-stream.md), so two racing withdrawals hit a version conflict instead of both passing the funds check against a read model.
+- [Transfers are a process manager](docs/adr/0011-transfers-as-a-process-manager.md) with their own stream, not one transaction over two accounts. Each step is saved before the next, and a refused credit pays the source back.
+- [Read models catch up with a checkpoint each](docs/adr/0012-catch-up-projections-with-checkpoints.md), stored with the projection's data, and are rebuilt in place from the API ([ADR-0015](docs/adr/0015-rebuilding-a-projection-in-place.md)).
+- [Idempotency keys as an endpoint filter](docs/adr/0010-idempotency-as-an-endpoint-filter.md), so in-process callers get them too. On PostgreSQL the claim reads the winner in a second statement, because one insert-or-select statement can miss a key committed while it waited (`PostgresClaimSnapshotTests`).
+- [My own dispatcher](docs/adr/0007-own-command-and-query-dispatcher.md) instead of MediatR: two classes of about sixty lines, and they throw on a duplicate handler instead of picking the last one.
+- [Crypto-shredding](docs/adr/0020-crypto-shredding-for-personal-data-in-events.md) for GDPR erasure: personal fields are encrypted per account, and forgetting someone deletes a key, not history.
 
 ## How a command and a query flow
 
