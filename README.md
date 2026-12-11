@@ -150,6 +150,15 @@ The dashboard shows every resource the AppHost started, and one trace per reques
 
 ![One trace: the back office page calling GET /accounts/{id} and GET /accounts/{id}/history on the API](docs/images/aspire-trace.png)
 
+### From the images
+
+Each release publishes the API and the back office to GHCR, tagged with the version and `latest`. They run on the chiseled `aspnet` base image as a non-root user and listen on 8080. The API refuses to start without `Auth__Authority` and `Auth__Audience`:
+
+```bash
+docker run -p 5080:8080 -e Auth__Authority=https://id.example.com/realms/ledger -e Auth__Audience=ledger-api \
+  ghcr.io/softvasco/ledger-core-api:latest
+```
+
 ### With Docker Compose
 
 `compose.yaml` has SQL Server, PostgreSQL and the Azure Service Bus emulator, with local-only passwords. Start only what you need.
