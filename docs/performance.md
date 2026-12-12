@@ -78,7 +78,7 @@ The append is now one T-SQL batch: it takes the lock, checks the version, insert
 | 8 | 59 | 127.63 | 124 | 60.20 | 96.10 |
 | 32 | 59 | 511.86 | 135 | 228.31 | 289.86 |
 
-Both runs on 2026-12-09, back to back on a fresh database, same setup as above. The ceiling more than doubles. One client still makes about 20 round trips per transfer (loading three accounts, the idempotency key, the read model), so on a database in another data centre the gap would be larger, not smaller.
+Both runs on 2026-12-09, back to back on a fresh database, same setup as above. The ceiling more than doubles ([write-up](https://softvasco.github.io/2026/12/one-round-trip-under-the-append-lock/)). One client still makes about 20 round trips per transfer (loading three accounts, the idempotency key, the read model), so on a database in another data centre the gap would be larger, not smaller.
 
 To run it, start SQL Server and Keycloak (README, Quickstart), then the API with the rate limit raised, then:
 

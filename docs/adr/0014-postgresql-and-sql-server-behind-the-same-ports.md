@@ -21,7 +21,7 @@ Each engine gets its own SQL rather than a lowest common denominator. These are 
 | Global position | `generated always as identity` | `identity(1, 1)` |
 | When the position is assigned | at insert, before commit | at insert, before commit |
 | Append lock | `pg_advisory_xact_lock` inside a select | `sp_getapplock` owned by the transaction |
-| Several events in one append | an `NpgsqlBatch` of inserts | one `insert ... select ... order by`, 500 rows per statement |
+| One append on the wire | one `NpgsqlBatch` (lock, version check, an insert per event guarded on the previous version) in one implicit transaction | one T-SQL batch (lock, version check, `insert ... select ... order by` from an `OPENJSON` parameter, commit) |
 | Upsert (snapshots, idempotency keys) | `insert ... on conflict do update` | `update with (updlock, serializable)`, then insert where not exists |
 | Event JSON | `jsonb` | `nvarchar(max)` with an `isjson` check |
 | Reader during an open append | sees the last committed row (MVCC) | blocks on the locked rows, unless READ_COMMITTED_SNAPSHOT is on |
