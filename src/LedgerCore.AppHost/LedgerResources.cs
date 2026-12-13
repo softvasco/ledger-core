@@ -3,7 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 
 namespace LedgerCore.AppHost;
 
-/// <summary>The API, its stores, the Service Bus emulator, Keycloak and the back office.</summary>
+/// <summary>The API, its stores, the Azure emulators, Keycloak and the back office.</summary>
 public static class LedgerResources
 {
     public const string ProviderSetting = "Storage:Provider";
@@ -37,13 +37,18 @@ public static class LedgerResources
         var bus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
         bus.AddServiceBusTopic("ledger-events", "ledger.events").AddServiceBusSubscription("audit");
 
-        // the API reads ConnectionStrings:Ledger and ConnectionStrings:ServiceBus, as without Aspire
+        // empty locally, so the API runs on its appsettings until a key is added in the emulator
+        var settings = builder.AddAzureAppConfiguration("appconfig").RunAsEmulator();
+
+        // the API reads ConnectionStrings:Ledger, ServiceBus and AppConfig, as without Aspire
         return builder.AddProject<Projects.LedgerCore_Api>("api")
             .WithEnvironment("Storage__Provider", provider)
             .WithReference(database, "Ledger")
             .WaitFor(database)
             .WithReference(bus, "ServiceBus")
             .WaitFor(bus)
+            .WithReference(settings, "AppConfig")
+            .WaitFor(settings)
             .WaitFor(keycloak)
             .WithEnvironment("Auth__Authority", RealmUrl(keycloak))
             .WithEnvironment("Auth__Audience", ApiAudience)
