@@ -5,6 +5,7 @@ using LedgerCore.Api.Projections;
 using LedgerCore.Api.Problems;
 using LedgerCore.Api.RateLimiting;
 using LedgerCore.Api.Security;
+using LedgerCore.Api.Settings;
 using LedgerCore.Api.Storage;
 using LedgerCore.Api.Transfers;
 using LedgerCore.Application.Accounts;
@@ -20,6 +21,7 @@ using LedgerCore.ServiceDefaults;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddLedgerAppConfiguration();
 
 builder.AddServiceDefaults(LedgerTelemetry.SourceName);
 builder.Services.AddProblemDetails();
