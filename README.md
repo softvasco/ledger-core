@@ -73,7 +73,7 @@ The Domain project has no dependencies at all. Application talks to the outside 
 
 ## Design decisions
 
-All twenty are in [docs/adr](docs/adr/README.md). The ones I would ask about in a review:
+All twenty-one are in [docs/adr](docs/adr/README.md). The ones I would ask about in a review:
 
 - [Event sourced](docs/adr/0002-event-sourcing-for-the-ledger.md), on [my own store](docs/adr/0005-own-event-store-on-postgresql.md) rather than Marten or KurrentDB: append order, the global position and snapshots are the interesting part, so they are written here.
 - [One append lock per database](docs/adr/0014-postgresql-and-sql-server-behind-the-same-ports.md), because identity values commit out of order and a reader following the global position would skip one for good. It caps throughput, and `docs/performance.md` says by how much.
@@ -157,7 +157,7 @@ Then run the requests in [LedgerCore.Api.http](src/LedgerCore.Api/LedgerCore.Api
 dotnet run --project src/LedgerCore.AppHost
 ```
 
-The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events` topic and its `audit` subscription, and the API once both are up, and opens the Aspire dashboard with their logs, traces and metrics. The API gets the same `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` it reads without Aspire, so nothing in it knows about the AppHost. Add `--Storage:Provider PostgreSql` to run the event store on PostgreSQL instead. It also starts Keycloak with a local `ledger` realm and the Blazor back office (`src/LedgerCore.Admin`), which only talks to the API. Sign in at http://localhost:5175 as `viewer` or `operator` (the password is the user name); `nobody` has no role and lands on the no-access page.
+The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events` topic and its `audit` subscription, and the API once both are up, and opens the Aspire dashboard with their logs, traces and metrics. The API gets the same `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` it reads without Aspire, so nothing in it knows about the AppHost. Add `--Storage:Provider PostgreSql` to run the event store on PostgreSQL instead. It also starts the Azure App Configuration emulator and passes it as `ConnectionStrings:AppConfig`: any key under `Ledger:` (say `Ledger:RateLimiting:PermitLimit`) overrides the API's appsettings at start-up, and the emulator starts empty, so nothing changes until you add one. Secrets work the same way from Key Vault when `ConnectionStrings:KeyVault` holds a vault URI (a secret named `Ledger--ConnectionStrings--Ledger` becomes `ConnectionStrings:Ledger`). There's no Key Vault emulator from Microsoft, so locally secrets stay in user secrets or environment variables ([ADR-0021](docs/adr/0021-settings-from-app-configuration-secrets-from-key-vault.md)). And it starts Keycloak with a local `ledger` realm and the Blazor back office (`src/LedgerCore.Admin`), which only talks to the API. Sign in at http://localhost:5175 as `viewer` or `operator` (the password is the user name); `nobody` has no role and lands on the no-access page.
 
 ![The accounts list in the back office, signed in as operator](docs/images/admin-accounts.png)
 

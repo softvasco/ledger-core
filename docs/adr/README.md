@@ -22,3 +22,4 @@
 | [0018](0018-oidc-sign-in-for-the-back-office.md) | OIDC sign-in for the back office, roles from the token | Accepted |
 | [0019](0019-bearer-tokens-on-the-api-scopes-for-services-roles-for-people.md) | Bearer tokens on the API: scopes for services, roles for people | Accepted |
 | [0020](0020-crypto-shredding-for-personal-data-in-events.md) | Crypto-shredding for personal data in events | Accepted |
+| [0021](0021-settings-from-app-configuration-secrets-from-key-vault.md) | Settings from App Configuration, secrets from Key Vault | Accepted |

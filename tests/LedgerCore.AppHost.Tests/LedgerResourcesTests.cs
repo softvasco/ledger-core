@@ -45,6 +45,7 @@ public class LedgerResourcesTests
     [Theory]
     [InlineData("ConnectionStrings__Ledger", "{ledger.connectionString}")]
     [InlineData("ConnectionStrings__ServiceBus", "{servicebus.connectionString}")]
+    [InlineData("ConnectionStrings__AppConfig", "{appconfig.connectionString}")]
     public async Task The_api_gets_the_connection_strings_it_reads_without_aspire(string variable, string expected)
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
@@ -62,6 +63,7 @@ public class LedgerResourcesTests
         // waiting on a database also waits on its server, so sqlserver shows up too
         Assert.Contains("ledger", waits);
         Assert.Contains("servicebus", waits);
+        Assert.Contains("appconfig", waits);
     }
 
     [Fact]
