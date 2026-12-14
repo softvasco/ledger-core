@@ -22,6 +22,7 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddLedgerAppConfiguration();
+builder.AddLedgerKeyVault();
 
 builder.AddServiceDefaults(LedgerTelemetry.SourceName);
 builder.Services.AddProblemDetails();
