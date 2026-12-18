@@ -13,6 +13,7 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration" />
     <PackageReference Include="Aspire.Azure.Security.KeyVault" />
+    <PackageReference Include="OutboxKit.AzureServiceBus" />
     <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
   <ItemGroup>

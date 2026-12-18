@@ -6,6 +6,7 @@ using LedgerCore.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using OutboxKit;
 
 namespace LedgerCore.Api.Tests;
 
@@ -70,6 +71,21 @@ public abstract class StoredApiContract(string connectionString, string provider
         Assert.Contains("\"balance\":70.50,", balance, StringComparison.Ordinal);
         Assert.Contains("\"amount\":100.00,\"balanceAfter\":100.00,", statement, StringComparison.Ordinal);
         Assert.Contains("\"amount\":-29.50,\"balanceAfter\":70.50,", statement, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_opened_account_leaves_its_integration_event_for_the_dispatcher()
+    {
+        await using var api = StartApi();
+        using var client = api.CreateClient();
+        var account = await OpenAsync(client);
+
+        var now = DateTimeOffset.UtcNow;
+        var claimed = await api.Services.GetRequiredService<IOutboxStore>()
+            .ClaimAsync(1000, now, now.AddMinutes(1), Token);
+
+        Assert.Contains(claimed, message =>
+            message.Type == "ledger.account.opened.v1" && message.Payload.Contains(account.ToString(), StringComparison.Ordinal));
     }
 
     private StoredApi StartApi() => new(connectionString, provider);
