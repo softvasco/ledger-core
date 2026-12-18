@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\LedgerCore.Contracts\LedgerCore.Contracts.csproj" />
     <ProjectReference Include="..\LedgerCore.Domain\LedgerCore.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
