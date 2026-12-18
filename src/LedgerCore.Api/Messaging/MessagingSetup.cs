@@ -1,5 +1,6 @@
 using Azure.Messaging.ServiceBus;
 using LedgerCore.Api.Storage;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OutboxKit;
 using OutboxKit.AzureServiceBus;
 
@@ -39,6 +40,11 @@ internal static class MessagingSetup
 
         services.AddServiceBusTransport(options => options.EntityName = topic);
         services.AddOutboxDispatcher(options => configuration.GetSection(OutboxSection).Bind(options));
+
+        // degraded, not unhealthy: the ledger still takes money while messages wait in the table
+        services.AddHealthChecks()
+            .AddOutboxDispatcher(failureStatus: HealthStatus.Degraded)
+            .AddOutboxBacklog(failureStatus: HealthStatus.Degraded);
         return services;
     }
 }

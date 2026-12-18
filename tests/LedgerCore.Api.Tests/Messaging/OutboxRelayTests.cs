@@ -3,6 +3,7 @@ using Azure.Messaging.ServiceBus;
 using LedgerCore.Api.Accounts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OutboxKit;
 
 namespace LedgerCore.Api.Tests.Messaging;
@@ -28,6 +29,18 @@ public class OutboxRelayTests(PostgresContainer database, ServiceBusEmulator emu
         Assert.Equal("ledger.account.opened.v1", received.Subject);
         Assert.Contains(account.ToString(), received.Body.ToString(), StringComparison.Ordinal);
         await receiver.CompleteMessageAsync(received, Token);
+    }
+
+    [Fact]
+    public async Task The_health_report_covers_the_relay_and_its_backlog()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString);
+        using var client = api.CreateClient();
+
+        var report = await api.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(Token);
+
+        Assert.Contains("outbox-dispatcher", report.Entries.Keys);
+        Assert.Equal(HealthStatus.Healthy, report.Entries["outbox-backlog"].Status);
     }
 
     [Fact]
