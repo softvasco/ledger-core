@@ -3,7 +3,6 @@ using LedgerCore.Application.EventStore;
 using LedgerCore.Domain.Abstractions;
 using LedgerCore.Infrastructure.PersonalData;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace LedgerCore.Infrastructure.EventStore.Postgres;
 
@@ -14,6 +13,18 @@ public sealed class PostgresEventStore : IEventStore
     internal const long AppendLockKey = 0x4C65646765;
 
     private const string StreamVersionKey = "events_stream_version_key";
+
+    // checked once for the whole append, and order by hands out positions in version order
+    private const string InsertEvents =
+        """
+        insert into events (stream_category, stream_id, version, event_type, data)
+        select @category, @id, @expected + e.n, e.event_type, e.data::jsonb
+        from unnest(@types, @data) with ordinality as e(event_type, data, n)
+        where (select coalesce(max(version), 0) from events
+               where stream_category = @category and stream_id = @id) = @expected
+        order by e.n
+        returning version
+        """;
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly IEventSerializer _serializer;
@@ -84,11 +95,8 @@ public sealed class PostgresEventStore : IEventStore
         batch.BatchCommands.Add(StreamCommand(
             "select coalesce(max(version), 0) from events where stream_category = @category and stream_id = @id",
             stream));
-        var version = expectedVersion;
-        foreach (var @event in serialized)
-        {
-            batch.BatchCommands.Add(InsertCommand(stream, ++version, @event));
-        }
+        batch.BatchCommands.Add(AppendCommand(stream, expectedVersion, serialized));
+        var version = expectedVersion + serialized.Length;
 
         long actualVersion;
         try
@@ -186,20 +194,12 @@ public sealed class PostgresEventStore : IEventStore
         return command;
     }
 
-    // inserts nothing unless the stream ends right before this version, so a conflict writes no row
-    private static NpgsqlBatchCommand InsertCommand(StreamId stream, long version, SerializedEvent @event)
+    private static NpgsqlBatchCommand AppendCommand(StreamId stream, long expectedVersion, SerializedEvent[] events)
     {
-        var command = StreamCommand(
-            """
-            insert into events (stream_category, stream_id, version, event_type, data)
-            select @category, @id, @version, @type, @data
-            where (select coalesce(max(version), 0) from events
-                   where stream_category = @category and stream_id = @id) = @version - 1
-            """,
-            stream);
-        command.Parameters.AddWithValue("version", version);
-        command.Parameters.AddWithValue("type", @event.EventType);
-        command.Parameters.AddWithValue("data", NpgsqlDbType.Jsonb, @event.Json);
+        var command = StreamCommand(InsertEvents, stream);
+        command.Parameters.AddWithValue("expected", expectedVersion);
+        command.Parameters.AddWithValue("types", events.Select(e => e.EventType).ToArray());
+        command.Parameters.AddWithValue("data", events.Select(e => e.Json).ToArray());
         return command;
     }
 

@@ -68,6 +68,17 @@ public abstract class EventStoreContract
     }
 
     [Fact]
+    public async Task A_stale_append_of_several_events_writes_none_of_them()
+    {
+        var stream = NewStream();
+        await _store.AppendAsync(stream, 0, Events(1), Token);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => _store.AppendAsync(stream, 0, Events(2, 3), Token));
+
+        Assert.Equal([1], (await ReadStream(stream)).Select(Number));
+    }
+
+    [Fact]
     public async Task Creating_a_stream_that_already_exists_is_a_conflict()
     {
         var stream = NewStream();
