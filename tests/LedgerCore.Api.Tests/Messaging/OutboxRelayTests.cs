@@ -4,6 +4,7 @@ using LedgerCore.Api.Accounts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using OutboxKit;
 
 namespace LedgerCore.Api.Tests.Messaging;
@@ -44,6 +45,24 @@ public class OutboxRelayTests(PostgresContainer database, ServiceBusEmulator emu
     }
 
     [Fact]
+    public async Task The_outbox_section_tunes_the_relay()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString, new()
+        {
+            ["Outbox:BatchSize"] = "20",
+            ["Outbox:Retry:MaxAttempts"] = "3",
+            ["Outbox:Retry:MaxDelay"] = "00:00:30",
+        });
+
+        var options = api.Services.GetRequiredService<IOptions<OutboxDispatcherOptions>>().Value;
+
+        Assert.Equal(20, options.BatchSize);
+        Assert.Equal(3, options.Retry.MaxAttempts);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.Retry.MaxDelay);
+        Assert.Equal(TimeSpan.FromSeconds(1), options.Retry.FirstDelay);
+    }
+
+    [Fact]
     public async Task In_memory_there_is_no_relay()
     {
         await using var api = new Api(ledgerConnectionString: null, emulator.ConnectionString);
@@ -51,12 +70,19 @@ public class OutboxRelayTests(PostgresContainer database, ServiceBusEmulator emu
         Assert.Null(api.Services.GetService<IMessageTransport>());
     }
 
-    private sealed class Api(string? ledgerConnectionString, string serviceBusConnectionString) : LedgerApi
+    private sealed class Api(
+        string? ledgerConnectionString, string serviceBusConnectionString, Dictionary<string, string>? settings = null)
+        : LedgerApi
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.UseSetting("ConnectionStrings:ServiceBus", serviceBusConnectionString);
+            foreach (var (key, value) in settings ?? [])
+            {
+                builder.UseSetting(key, value);
+            }
+
             if (ledgerConnectionString is not null)
             {
                 builder.UseSetting("ConnectionStrings:Ledger", ledgerConnectionString);
