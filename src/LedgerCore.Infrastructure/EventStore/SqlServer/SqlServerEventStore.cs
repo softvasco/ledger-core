@@ -74,10 +74,18 @@ public sealed class SqlServerEventStore : IEventStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<long> AppendAsync(
+        StreamId stream,
+        long expectedVersion,
+        IReadOnlyCollection<IDomainEvent> events,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(stream, expectedVersion, events, [], cancellationToken);
+
     public async Task<long> AppendAsync(
         StreamId stream,
         long expectedVersion,
         IReadOnlyCollection<IDomainEvent> events,
+        IReadOnlyCollection<object> messages,
         CancellationToken cancellationToken = default)
     {
         RequireStream(stream);
@@ -86,6 +94,12 @@ public sealed class SqlServerEventStore : IEventStore
         if (events.Count == 0 || events.Any(e => e is null))
         {
             throw new ArgumentException("Append needs at least one event and no nulls.", nameof(events));
+        }
+
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Count > 0)
+        {
+            throw new NotSupportedException("This store has no outbox yet.");
         }
 
         var serialized = new SerializedEvent[events.Count];

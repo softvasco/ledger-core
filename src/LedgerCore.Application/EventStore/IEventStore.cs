@@ -14,6 +14,15 @@ public interface IEventStore
         StreamId stream,
         long expectedVersion,
         IReadOnlyCollection<IDomainEvent> events,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(stream, expectedVersion, events, [], cancellationToken);
+
+    /// <summary>Appends, and saves messages for other services only if the events are stored.</summary>
+    Task<long> AppendAsync(
+        StreamId stream,
+        long expectedVersion,
+        IReadOnlyCollection<IDomainEvent> events,
+        IReadOnlyCollection<object> messages,
         CancellationToken cancellationToken = default);
 
     /// <summary>Events of one stream in order, starting after <paramref name="afterVersion"/>. Empty if the stream doesn't exist.</summary>

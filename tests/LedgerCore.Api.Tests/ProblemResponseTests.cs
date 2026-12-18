@@ -99,7 +99,8 @@ public sealed class ProblemResponseTests : IAsyncDisposable
     private sealed class FailingEventStore(Exception failure) : IEventStore
     {
         public Task<long> AppendAsync(
-            StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, CancellationToken cancellationToken = default) =>
+            StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, IReadOnlyCollection<object> messages,
+            CancellationToken cancellationToken = default) =>
             Task.FromException<long>(failure);
 
         public async IAsyncEnumerable<RecordedEvent> ReadStreamAsync(
