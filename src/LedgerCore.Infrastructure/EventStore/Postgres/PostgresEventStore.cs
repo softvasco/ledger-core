@@ -3,6 +3,8 @@ using LedgerCore.Application.EventStore;
 using LedgerCore.Domain.Abstractions;
 using LedgerCore.Infrastructure.PersonalData;
 using Npgsql;
+using NpgsqlTypes;
+using OutboxKit;
 
 namespace LedgerCore.Infrastructure.EventStore.Postgres;
 
@@ -29,8 +31,16 @@ public sealed class PostgresEventStore : IEventStore
     private readonly NpgsqlDataSource _dataSource;
     private readonly IEventSerializer _serializer;
     private readonly PersonalDataProtector _personalData;
+    private readonly OutboxMessageFactory? _outbox;
+    private readonly string _insertEventsAndMessages;
 
-    public PostgresEventStore(NpgsqlDataSource dataSource, IEventSerializer serializer, PersonalDataProtector personalData)
+    /// <summary>Without an <paramref name="outbox"/>, appends that carry messages are refused.</summary>
+    public PostgresEventStore(
+        NpgsqlDataSource dataSource,
+        IEventSerializer serializer,
+        PersonalDataProtector personalData,
+        OutboxMessageFactory? outbox = null,
+        OutboxTable? outboxTable = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         ArgumentNullException.ThrowIfNull(serializer);
@@ -39,6 +49,18 @@ public sealed class PostgresEventStore : IEventStore
         _dataSource = dataSource;
         _serializer = serializer;
         _personalData = personalData;
+        _outbox = outbox;
+
+        // the batch commits even on a conflict, so the messages hang on the events' insert
+        _insertEventsAndMessages = $"""
+            with appended as ({InsertEvents})
+            insert into {(outboxTable ?? new OutboxTable()).Name}
+                (id, type, payload, created_at, ordering_key, trace_parent)
+            select m.id, m.type, m.payload, m.created_at, @ordering_key, m.trace_parent
+            from unnest(@message_ids, @message_types, @payloads, @created_at, @trace_parents)
+                as m(id, type, payload, created_at, trace_parent)
+            where exists (select 1 from appended)
+            """;
     }
 
     public async Task CreateSchemaAsync(CancellationToken cancellationToken = default)
@@ -70,11 +92,7 @@ public sealed class PostgresEventStore : IEventStore
             throw new ArgumentException("Append needs at least one event and no nulls.", nameof(events));
         }
 
-        ArgumentNullException.ThrowIfNull(messages);
-        if (messages.Count > 0)
-        {
-            throw new NotSupportedException("This store has no outbox yet.");
-        }
+        var outgoing = ToOutboxMessages(stream, messages);
 
         var serialized = new SerializedEvent[events.Count];
         var index = 0;
@@ -95,7 +113,7 @@ public sealed class PostgresEventStore : IEventStore
         batch.BatchCommands.Add(StreamCommand(
             "select coalesce(max(version), 0) from events where stream_category = @category and stream_id = @id",
             stream));
-        batch.BatchCommands.Add(AppendCommand(stream, expectedVersion, serialized));
+        batch.BatchCommands.Add(AppendCommand(stream, expectedVersion, serialized, outgoing));
         var version = expectedVersion + serialized.Length;
 
         long actualVersion;
@@ -165,6 +183,47 @@ public sealed class PostgresEventStore : IEventStore
         return ReadAsync(command, cancellationToken);
     }
 
+    private OutboxMessage[] ToOutboxMessages(StreamId stream, IReadOnlyCollection<object> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Any(m => m is null))
+        {
+            throw new ArgumentException("Messages can't contain nulls.", nameof(messages));
+        }
+
+        if (messages.Count == 0)
+        {
+            return [];
+        }
+
+        var outbox = _outbox ?? throw new InvalidOperationException(
+            "This event store has no outbox, so it can't save messages. Pass an OutboxMessageFactory.");
+
+        // the stream is the ordering key, so a consumer sees one transfer's events in the order they happened
+        return [.. messages.Select(m => outbox.Create(m, stream.ToString()))];
+    }
+
+    private NpgsqlBatchCommand AppendCommand(
+        StreamId stream, long expectedVersion, SerializedEvent[] events, OutboxMessage[] messages)
+    {
+        var command = StreamCommand(messages.Length == 0 ? InsertEvents : _insertEventsAndMessages, stream);
+        command.Parameters.AddWithValue("expected", expectedVersion);
+        command.Parameters.AddWithValue("types", events.Select(e => e.EventType).ToArray());
+        command.Parameters.AddWithValue("data", events.Select(e => e.Json).ToArray());
+        if (messages.Length > 0)
+        {
+            command.Parameters.AddWithValue("ordering_key", stream.ToString());
+            command.Parameters.AddWithValue("message_ids", messages.Select(m => m.Id).ToArray());
+            command.Parameters.AddWithValue("message_types", messages.Select(m => m.Type).ToArray());
+            command.Parameters.AddWithValue("payloads", messages.Select(m => m.Payload).ToArray());
+            command.Parameters.AddWithValue("created_at", messages.Select(m => m.CreatedAt).ToArray());
+            command.Parameters.AddWithValue(
+                "trace_parents", NpgsqlDbType.Array | NpgsqlDbType.Varchar, messages.Select(m => m.TraceParent).ToArray());
+        }
+
+        return command;
+    }
+
     private static void RequireStream(StreamId stream)
     {
         if (stream == default)
@@ -191,15 +250,6 @@ public sealed class PostgresEventStore : IEventStore
         var command = new NpgsqlBatchCommand(sql);
         command.Parameters.AddWithValue("category", stream.Category);
         command.Parameters.AddWithValue("id", stream.Id);
-        return command;
-    }
-
-    private static NpgsqlBatchCommand AppendCommand(StreamId stream, long expectedVersion, SerializedEvent[] events)
-    {
-        var command = StreamCommand(InsertEvents, stream);
-        command.Parameters.AddWithValue("expected", expectedVersion);
-        command.Parameters.AddWithValue("types", events.Select(e => e.EventType).ToArray());
-        command.Parameters.AddWithValue("data", events.Select(e => e.Json).ToArray());
         return command;
     }
 

@@ -27,3 +27,18 @@ create table if not exists idempotency_keys (
     location text,
     body bytea
 );
+
+-- outbox-kit's table, here so messages commit in the same transaction as the events
+create table if not exists outbox_messages (
+    id uuid primary key,
+    type varchar(256) not null,
+    payload text not null,
+    created_at timestamptz not null,
+    ordering_key varchar(256),
+    trace_parent varchar(55),
+    claimed_until timestamptz,
+    dispatched_at timestamptz,
+    attempts int not null default 0,
+    dead_lettered_at timestamptz,
+    last_error text
+);

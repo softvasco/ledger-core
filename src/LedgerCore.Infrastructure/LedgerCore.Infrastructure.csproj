@@ -6,6 +6,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="OutboxKit" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="LedgerCore.Infrastructure.Tests" />
