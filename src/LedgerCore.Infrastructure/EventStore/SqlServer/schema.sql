@@ -30,3 +30,19 @@ create table dbo.idempotency_keys (
     location nvarchar(2000) null,
     body varbinary(max) null
 );
+
+-- outbox-kit's table, here so messages commit in the same transaction as the events
+if object_id(N'dbo.outbox_messages', N'U') is null
+create table dbo.outbox_messages (
+    id uniqueidentifier not null constraint outbox_messages_pk primary key,
+    type nvarchar(256) not null,
+    payload nvarchar(max) not null,
+    created_at datetimeoffset not null,
+    ordering_key nvarchar(256) null,
+    trace_parent varchar(55) null,
+    claimed_until datetimeoffset null,
+    dispatched_at datetimeoffset null,
+    attempts int not null constraint outbox_messages_attempts_default default 0,
+    dead_lettered_at datetimeoffset null,
+    last_error nvarchar(max) null
+);
