@@ -1,4 +1,5 @@
 using LedgerCore.Application.EventStore;
+using LedgerCore.Application.Messaging;
 using LedgerCore.Domain.Transfers;
 
 namespace LedgerCore.Application.Transfers;
@@ -17,7 +18,7 @@ public sealed class TransferRepository(IEventStore events)
         return history.Count == 0 ? null : Transfer.FromHistory(history);
     }
 
-    /// <summary>Appends the transfer's pending events to its stream.</summary>
+    /// <summary>Appends the transfer's pending events, and the integration events they lead to.</summary>
     /// <exception cref="ConcurrencyConflictException">The transfer changed since it was loaded.</exception>
     public async Task SaveAsync(Transfer transfer, CancellationToken cancellationToken = default)
     {
@@ -27,7 +28,12 @@ public sealed class TransferRepository(IEventStore events)
             return;
         }
 
-        await events.AppendAsync(StreamFor(transfer.Id), transfer.CommittedVersion, [.. transfer.PendingEvents], cancellationToken);
+        await events.AppendAsync(
+            StreamFor(transfer.Id),
+            transfer.CommittedVersion,
+            [.. transfer.PendingEvents],
+            IntegrationEvents.For(transfer, transfer.PendingEvents),
+            cancellationToken);
         transfer.MarkCommitted();
     }
 

@@ -11,10 +11,12 @@ using LedgerCore.Infrastructure.EventStore.Postgres;
 using LedgerCore.Infrastructure.EventStore.Serialization;
 using LedgerCore.Infrastructure.EventStore.SqlServer;
 using LedgerCore.Infrastructure.Idempotency;
+using LedgerCore.Infrastructure.Messaging;
 using LedgerCore.Infrastructure.PersonalData;
 using LedgerCore.Infrastructure.ReadModels;
 using LedgerCore.Infrastructure.Snapshots;
 using Npgsql;
+using OutboxKit;
 
 namespace LedgerCore.Api.Storage;
 
@@ -45,6 +47,7 @@ internal static class StorageSetup
         // both add their schema setup before the read model catch-up, which reads events on start
         services.AddSingleton<IEventSerializer, JsonEventSerializer>();
         services.AddSingleton<PersonalDataProtector>();
+        services.AddSingleton(sp => LedgerOutbox.CreateFactory(sp.GetRequiredService<TimeProvider>()));
         var keysConnectionString = configuration.GetConnectionString(KeysConnectionStringName) ?? connectionString;
         var provider = configuration[ProviderSetting] ?? PostgreSql;
         if (provider.Equals(PostgreSql, StringComparison.OrdinalIgnoreCase))
@@ -91,7 +94,10 @@ internal static class StorageSetup
         services.AddSingleton(sp => new SqlServerPersonalDataKeys(keysConnectionString, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IPersonalDataKeys>(sp => sp.GetRequiredService<SqlServerPersonalDataKeys>());
         services.AddSingleton(sp => new SqlServerEventStore(
-            connectionString, sp.GetRequiredService<IEventSerializer>(), sp.GetRequiredService<PersonalDataProtector>()));
+            connectionString,
+            sp.GetRequiredService<IEventSerializer>(),
+            sp.GetRequiredService<PersonalDataProtector>(),
+            sp.GetRequiredService<OutboxMessageFactory>()));
         services.AddSingleton<IEventStore>(sp => sp.GetRequiredService<SqlServerEventStore>());
         services.AddSingleton<ISnapshotStore<AccountSnapshot>>(sp =>
             SqlServerSnapshotStore.ForAccounts(connectionString, sp.GetRequiredService<PersonalDataProtector>()));

@@ -1,4 +1,5 @@
 using LedgerCore.Application.EventStore;
+using LedgerCore.Application.Messaging;
 using LedgerCore.Application.Snapshots;
 using LedgerCore.Domain.Accounts;
 using Microsoft.Extensions.Logging;
@@ -30,7 +31,7 @@ public sealed partial class AccountRepository(
         return later.Count == 0 ? null : Account.FromHistory(later);
     }
 
-    /// <summary>Appends the pending events, then snapshots the account when the policy says so.</summary>
+    /// <summary>Appends the pending events with their integration events, then snapshots the account when the policy says so.</summary>
     /// <exception cref="ConcurrencyConflictException">The account changed since it was loaded.</exception>
     public async Task SaveAsync(Account account, CancellationToken cancellationToken = default)
     {
@@ -42,7 +43,12 @@ public sealed partial class AccountRepository(
 
         var stream = StreamFor(account.Id);
         var versionBefore = account.CommittedVersion;
-        await events.AppendAsync(stream, versionBefore, [.. account.PendingEvents], cancellationToken);
+        await events.AppendAsync(
+            stream,
+            versionBefore,
+            [.. account.PendingEvents],
+            IntegrationEvents.For(account, account.PendingEvents),
+            cancellationToken);
         account.MarkCommitted();
 
         if (policy.IsDue(versionBefore, account.Version))

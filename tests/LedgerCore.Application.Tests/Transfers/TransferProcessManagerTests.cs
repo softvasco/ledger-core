@@ -208,7 +208,8 @@ public sealed class TransferProcessManagerTests : IDisposable
     {
         private readonly List<RecordedEvent> _all = [];
 
-        public Task<long> AppendAsync(StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, CancellationToken cancellationToken = default)
+        public Task<long> AppendAsync(StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, IReadOnlyCollection<object> messages,
+            CancellationToken cancellationToken = default)
         {
             var version = _all.Count(e => e.StreamId == stream);
             if (version != expectedVersion)

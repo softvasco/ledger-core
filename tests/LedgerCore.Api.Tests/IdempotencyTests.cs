@@ -203,10 +203,11 @@ public sealed class IdempotencyTests : IAsyncDisposable
         private int _appends;
 
         public Task<long> AppendAsync(
-            StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, CancellationToken cancellationToken = default) =>
+            StreamId stream, long expectedVersion, IReadOnlyCollection<IDomainEvent> events, IReadOnlyCollection<object> messages,
+            CancellationToken cancellationToken = default) =>
             Interlocked.Increment(ref _appends) == 1
                 ? Task.FromException<long>(new InvalidOperationException("database went away"))
-                : inner.AppendAsync(stream, expectedVersion, events, cancellationToken);
+                : inner.AppendAsync(stream, expectedVersion, events, messages, cancellationToken);
 
         public IAsyncEnumerable<RecordedEvent> ReadStreamAsync(
             StreamId stream, long afterVersion = 0, CancellationToken cancellationToken = default) =>

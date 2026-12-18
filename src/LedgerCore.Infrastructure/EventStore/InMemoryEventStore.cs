@@ -10,11 +10,32 @@ public sealed class InMemoryEventStore : IEventStore
     private readonly Lock _gate = new();
     private readonly List<RecordedEvent> _all = [];
     private readonly Dictionary<StreamId, List<RecordedEvent>> _streams = [];
+    private readonly List<object> _messages = [];
+
+    /// <summary>Every message saved with an append, in the order they were saved.</summary>
+    public IReadOnlyList<object> Messages
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _messages];
+            }
+        }
+    }
 
     public Task<long> AppendAsync(
         StreamId stream,
         long expectedVersion,
         IReadOnlyCollection<IDomainEvent> events,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(stream, expectedVersion, events, [], cancellationToken);
+
+    public Task<long> AppendAsync(
+        StreamId stream,
+        long expectedVersion,
+        IReadOnlyCollection<IDomainEvent> events,
+        IReadOnlyCollection<object> messages,
         CancellationToken cancellationToken = default)
     {
         RequireStream(stream);
@@ -25,6 +46,7 @@ public sealed class InMemoryEventStore : IEventStore
             throw new ArgumentException("Append needs at least one event and no nulls.", nameof(events));
         }
 
+        RequireMessages(messages);
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_gate)
@@ -43,6 +65,7 @@ public sealed class InMemoryEventStore : IEventStore
             }
 
             _streams[stream] = recorded;
+            _messages.AddRange(messages);
             return Task.FromResult((long)recorded.Count);
         }
     }
@@ -73,6 +96,15 @@ public sealed class InMemoryEventStore : IEventStore
         lock (_gate)
         {
             return Stream(_all.Where(e => e.Position > afterPosition).ToArray(), cancellationToken);
+        }
+    }
+
+    private static void RequireMessages(IReadOnlyCollection<object> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Any(m => m is null))
+        {
+            throw new ArgumentException("Messages can't contain nulls.", nameof(messages));
         }
     }
 

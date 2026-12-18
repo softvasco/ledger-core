@@ -7,6 +7,7 @@ using LedgerCore.Application.EventStore;
 using LedgerCore.Domain.Abstractions;
 using LedgerCore.Infrastructure.PersonalData;
 using Microsoft.Data.SqlClient;
+using OutboxKit;
 
 namespace LedgerCore.Infrastructure.EventStore.SqlServer;
 
@@ -20,7 +21,7 @@ public sealed class SqlServerEventStore : IEventStore
     private const int AppendLockRefused = 51000;
 
     // one round trip, so the append lock is never held while a packet crosses the network
-    private const string AppendBatch =
+    private const string AppendBatchTemplate =
         """
         set nocount on;
         set xact_abort on;
@@ -47,6 +48,12 @@ public sealed class SqlServerEventStore : IEventStore
         from openjson(@events) with (version bigint, event_type nvarchar(200) '$.type', data nvarchar(max))
         order by version;
 
+        insert into {outbox} (id, type, payload, created_at, ordering_key, trace_parent)
+        select id, type, payload, created_at, ordering_key, trace_parent
+        from openjson(@messages) with (
+            id uniqueidentifier, type nvarchar(256), payload nvarchar(max), created_at datetimeoffset,
+            ordering_key nvarchar(256), trace_parent varchar(55));
+
         commit transaction;
         select @actual;
         """;
@@ -54,8 +61,16 @@ public sealed class SqlServerEventStore : IEventStore
     private readonly string _connectionString;
     private readonly IEventSerializer _serializer;
     private readonly PersonalDataProtector _personalData;
+    private readonly OutboxMessageFactory? _outbox;
+    private readonly string _appendBatch;
 
-    public SqlServerEventStore(string connectionString, IEventSerializer serializer, PersonalDataProtector personalData)
+    /// <summary>Without an <paramref name="outbox"/>, appends that carry messages are refused.</summary>
+    public SqlServerEventStore(
+        string connectionString,
+        IEventSerializer serializer,
+        PersonalDataProtector personalData,
+        OutboxMessageFactory? outbox = null,
+        OutboxTable? outboxTable = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(serializer);
@@ -64,6 +79,8 @@ public sealed class SqlServerEventStore : IEventStore
         _connectionString = connectionString;
         _serializer = serializer;
         _personalData = personalData;
+        _outbox = outbox;
+        _appendBatch = AppendBatchTemplate.Replace("{outbox}", (outboxTable ?? new OutboxTable()).Name, StringComparison.Ordinal);
     }
 
     public async Task CreateSchemaAsync(CancellationToken cancellationToken = default)
@@ -74,10 +91,18 @@ public sealed class SqlServerEventStore : IEventStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<long> AppendAsync(
+        StreamId stream,
+        long expectedVersion,
+        IReadOnlyCollection<IDomainEvent> events,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(stream, expectedVersion, events, [], cancellationToken);
+
     public async Task<long> AppendAsync(
         StreamId stream,
         long expectedVersion,
         IReadOnlyCollection<IDomainEvent> events,
+        IReadOnlyCollection<object> messages,
         CancellationToken cancellationToken = default)
     {
         RequireStream(stream);
@@ -87,6 +112,8 @@ public sealed class SqlServerEventStore : IEventStore
         {
             throw new ArgumentException("Append needs at least one event and no nulls.", nameof(events));
         }
+
+        var outgoing = ToOutboxMessages(stream, messages);
 
         var serialized = new SerializedEvent[events.Count];
         var index = 0;
@@ -99,11 +126,12 @@ public sealed class SqlServerEventStore : IEventStore
 
         var version = expectedVersion + serialized.Length;
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new SqlCommand(AppendBatch, connection);
+        await using var command = new SqlCommand(_appendBatch, connection);
         command.Parameters.Add("@resource", SqlDbType.NVarChar, 255).Value = AppendLockResource;
         AddStream(command.Parameters, stream);
         command.Parameters.Add("@expected", SqlDbType.BigInt).Value = expectedVersion;
         command.Parameters.Add("@events", SqlDbType.NVarChar, -1).Value = ToJson(serialized, expectedVersion);
+        command.Parameters.Add("@messages", SqlDbType.NVarChar, -1).Value = ToJson(outgoing);
 
         long actualVersion;
         try
@@ -170,6 +198,26 @@ public sealed class SqlServerEventStore : IEventStore
             cancellationToken);
     }
 
+    private OutboxMessage[] ToOutboxMessages(StreamId stream, IReadOnlyCollection<object> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Any(m => m is null))
+        {
+            throw new ArgumentException("Messages can't contain nulls.", nameof(messages));
+        }
+
+        if (messages.Count == 0)
+        {
+            return [];
+        }
+
+        var outbox = _outbox ?? throw new InvalidOperationException(
+            "This event store has no outbox, so it can't save messages. Pass an OutboxMessageFactory.");
+
+        // the stream is the ordering key, so a consumer sees one transfer's events in the order they happened
+        return [.. messages.Select(m => outbox.Create(m, stream.ToString()))];
+    }
+
     private static void RequireStream(StreamId stream)
     {
         if (stream == default)
@@ -208,6 +256,30 @@ public sealed class SqlServerEventStore : IEventStore
                 writer.WriteNumber("version", versionBefore + i + 1);
                 writer.WriteString("type", events[i].EventType);
                 writer.WriteString("data", events[i].Json);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static string ToJson(OutboxMessage[] messages)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var message in messages)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", message.Id);
+                writer.WriteString("type", message.Type);
+                writer.WriteString("payload", message.Payload);
+                writer.WriteString("created_at", message.CreatedAt);
+                writer.WriteString("ordering_key", message.OrderingKey);
+                writer.WriteString("trace_parent", message.TraceParent);
                 writer.WriteEndObject();
             }
 
