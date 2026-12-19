@@ -23,3 +23,4 @@
 | [0019](0019-bearer-tokens-on-the-api-scopes-for-services-roles-for-people.md) | Bearer tokens on the API: scopes for services, roles for people | Accepted |
 | [0020](0020-crypto-shredding-for-personal-data-in-events.md) | Crypto-shredding for personal data in events | Accepted |
 | [0021](0021-settings-from-app-configuration-secrets-from-key-vault.md) | Settings from App Configuration, secrets from Key Vault | Accepted |
+| [0022](0022-outbox-and-at-least-once-delivery.md) | An outbox in the append, delivered at least once | Accepted |
