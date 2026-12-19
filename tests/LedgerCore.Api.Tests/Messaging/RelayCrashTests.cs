@@ -30,6 +30,19 @@ public class RelayCrashTests(PostgresContainer database, ServiceBusEmulator emul
         Assert.Single(received.Select(m => m.MessageId).Distinct());
     }
 
+    [Fact]
+    public async Task A_relay_that_dies_before_sending_leaves_the_message_for_the_next_relay_to_send_once()
+    {
+        var account = await OpenAccountAndCrash(new HangingTransport(sendsFirst: false));
+
+        await using var next = new Api(database.ConnectionString, emulator.ConnectionString);
+        _ = next.Services;
+
+        var received = await ReceiveFor(account, expected: 1);
+        var message = Assert.Single(received);
+        Assert.Equal("ledger.account.opened.v1", message.Subject);
+    }
+
     private async Task<Guid> OpenAccountAndCrash(HangingTransport transport)
     {
         await using var dying = new Api(database.ConnectionString, emulator.ConnectionString, transport);
