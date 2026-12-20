@@ -59,6 +59,29 @@ public class ActivityConsumerTests(PostgresContainer database, ServiceBusEmulato
         Assert.Null(await deadLetters.PeekMessageAsync(cancellationToken: Token));
     }
 
+    [Fact]
+    public async Task A_message_it_cannot_read_is_dead_lettered_on_its_first_delivery_with_the_reason()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString);
+        _ = api.Services;
+        var messageId = Guid.CreateVersion7().ToString();
+
+        await using var serviceBus = new ServiceBusClient(emulator.ConnectionString);
+        await using var sender = serviceBus.CreateSender("ledger.events");
+        await sender.SendMessageAsync(
+            new ServiceBusMessage("not json") { MessageId = messageId, Subject = "ledger.account.opened.v1" }, Token);
+
+        await using var deadLetters = serviceBus.CreateReceiver(
+            "ledger.events", "activity", new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+        var parked = await deadLetters.ReceiveMessageAsync(Patience, Token);
+
+        Assert.NotNull(parked);
+        Assert.Equal(messageId, parked.MessageId);
+        Assert.Equal("UnreadablePayload", parked.DeadLetterReason);
+        Assert.Equal(1, parked.DeliveryCount);
+        await deadLetters.CompleteMessageAsync(parked, Token);
+    }
+
     private async Task<List<string>> WaitForLines(Guid account)
     {
         var deadline = DateTimeOffset.UtcNow + Patience;
