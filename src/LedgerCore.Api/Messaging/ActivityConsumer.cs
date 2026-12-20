@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using LedgerCore.Infrastructure.Messaging.Activity;
 
@@ -10,6 +11,8 @@ internal sealed partial class ActivityConsumer(
     ActivitySubscription subscription,
     ILogger<ActivityConsumer> logger) : BackgroundService
 {
+    public const string UnreadablePayload = "UnreadablePayload";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // completing by hand: a crash between commit and complete only means a redelivery, which the inbox skips
@@ -34,8 +37,21 @@ internal sealed partial class ActivityConsumer(
     private async Task HandleAsync(ProcessMessageEventArgs args)
     {
         var message = args.Message;
-        var recorded = await recorder.RecordAsync(message.MessageId, message.Subject, message.Body.ToString(), args.CancellationToken)
-            .ConfigureAwait(false);
+        bool recorded;
+        try
+        {
+            recorded = await recorder.RecordAsync(message.MessageId, message.Subject, message.Body.ToString(), args.CancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (JsonException exception)
+        {
+            // the same bytes fail the same way every time, so nine more deliveries would only delay the alert
+            LogPoison(exception, message.MessageId, message.Subject);
+            await args.DeadLetterMessageAsync(message, UnreadablePayload, exception.Message, args.CancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
         if (!recorded)
         {
             LogDuplicate(message.MessageId, message.Subject);
@@ -52,6 +68,9 @@ internal sealed partial class ActivityConsumer(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Skipped message {MessageId} ({Type}): already recorded")]
     private partial void LogDuplicate(string messageId, string type);
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Dead-lettered message {MessageId} ({Type}): the payload can't be read")]
+    private partial void LogPoison(Exception exception, string messageId, string type);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Activity consumer failed in {Source} on {EntityPath}")]
     private partial void LogFailure(Exception exception, ServiceBusErrorSource source, string entityPath);
