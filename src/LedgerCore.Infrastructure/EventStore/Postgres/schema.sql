@@ -42,3 +42,21 @@ create table if not exists outbox_messages (
     dead_lettered_at timestamptz,
     last_error text
 );
+
+-- the activity consumer's tables; a real subscriber would keep them in a database of its own
+create table if not exists inbox_messages (
+    message_id varchar(256) not null,
+    consumer varchar(256) not null,
+    handled_at timestamptz not null,
+    primary key (message_id, consumer)
+);
+
+create table if not exists account_activity (
+    account_id uuid not null,
+    message_id varchar(256) not null,
+    kind varchar(20) not null,
+    amount numeric(19, 4),
+    currency char(3) not null,
+    occurred_at timestamptz not null,
+    primary key (account_id, message_id)
+);

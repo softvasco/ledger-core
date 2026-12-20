@@ -46,3 +46,23 @@ create table dbo.outbox_messages (
     dead_lettered_at datetimeoffset null,
     last_error nvarchar(max) null
 );
+
+-- the activity consumer's tables; a real subscriber would keep them in a database of its own
+if object_id(N'dbo.inbox_messages', N'U') is null
+create table dbo.inbox_messages (
+    message_id nvarchar(256) not null,
+    consumer nvarchar(256) not null,
+    handled_at datetimeoffset not null,
+    constraint inbox_messages_pk primary key (message_id, consumer)
+);
+
+if object_id(N'dbo.account_activity', N'U') is null
+create table dbo.account_activity (
+    account_id uniqueidentifier not null,
+    message_id nvarchar(256) not null,
+    kind nvarchar(20) not null,
+    amount decimal(19, 4) null,
+    currency char(3) not null,
+    occurred_at datetimeoffset not null,
+    constraint account_activity_pk primary key (account_id, message_id)
+);
