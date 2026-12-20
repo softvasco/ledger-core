@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OutboxKit;
 
 namespace LedgerCore.Api.Tests.Messaging;
@@ -60,6 +61,53 @@ public class OutboxRelayTests(PostgresContainer database, ServiceBusEmulator emu
         Assert.Equal(3, options.Retry.MaxAttempts);
         Assert.Equal(TimeSpan.FromSeconds(30), options.Retry.MaxDelay);
         Assert.Equal(TimeSpan.FromSeconds(1), options.Retry.FirstDelay);
+    }
+
+    [Fact]
+    public async Task A_sent_message_is_deleted_once_it_is_older_than_the_retention_window()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString, new()
+        {
+            ["Outbox:Retention:RetainFor"] = "00:00:01",
+            ["Outbox:Retention:Interval"] = "00:00:01",
+        });
+        using var client = api.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/accounts", new OpenAccountRequest("PT50 0002 0123 1234 5678 9015 4", "EUR"), Token);
+        response.EnsureSuccessStatusCode();
+
+        await using var serviceBus = new ServiceBusClient(emulator.ConnectionString);
+        await using var receiver = serviceBus.CreateReceiver("ledger.events", "audit");
+        var received = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.NotNull(received);
+        await receiver.CompleteMessageAsync(received, Token);
+
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        await using var count = dataSource.CreateCommand("select count(*) from outbox_messages where id = @id");
+        count.Parameters.AddWithValue("id", Guid.Parse(received.MessageId));
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        long left;
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250), Token);
+            left = (long)(await count.ExecuteScalarAsync(Token))!;
+        }
+        while (left > 0 && DateTime.UtcNow < deadline);
+
+        Assert.Equal(0, left);
+    }
+
+    [Fact]
+    public async Task The_retention_section_tunes_the_clean_up()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString, new()
+        {
+            ["Outbox:Retention:RetainFor"] = "3.00:00:00",
+        });
+
+        var options = api.Services.GetRequiredService<IOptions<OutboxRetentionOptions>>().Value;
+
+        Assert.Equal(TimeSpan.FromDays(3), options.RetainFor);
     }
 
     [Fact]

@@ -73,6 +73,17 @@ Both subscriptions use the same Service Bus settings: a lock of one minute and a
 
 Dead-lettered messages stay in the subscription's dead-letter queue (`activity/$deadletterqueue`) until someone reads them. Alert on `ledger.messages.dead_lettered` and on the dead-letter count, not on the logs.
 
+## Clean-up
+
+Both tables would grow forever, so the API runs outbox-kit's retention services next to the relay and the consumer. Each wakes up hourly and deletes in batches of 1000.
+
+| Table | Deleted after | Setting |
+|---|---|---|
+| `outbox_messages`, sent rows only | 7 days | `Outbox:Retention:RetainFor` |
+| `inbox_messages` | 14 days | `Inbox:Retention:RetainFor` |
+
+Parked outbox rows are never deleted by it. The inbox window is the one to be careful with: once an id is gone, a late copy of that message is handled again. Fourteen days covers the relay's retries and a dead letter someone requeues a week later; make it longer if your dead letters sit for longer than that.
+
 ## Running it locally
 
 The AppHost starts the Service Bus emulator with the topic and both subscriptions. Without Aspire, `docker compose up` does the same from `deploy/servicebus/config.json`. The API only starts the relay and the consumer when both `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` are set; with only the bus it can send nothing, because there's no outbox table in memory.

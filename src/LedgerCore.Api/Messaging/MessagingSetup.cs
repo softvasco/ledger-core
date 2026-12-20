@@ -3,6 +3,7 @@ using LedgerCore.Api.Storage;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OutboxKit;
 using OutboxKit.AzureServiceBus;
+using OutboxKit.Inbox;
 
 namespace LedgerCore.Api.Messaging;
 
@@ -12,6 +13,8 @@ internal static class MessagingSetup
     public const string TopicSetting = "Messaging:Topic";
     public const string DefaultTopic = "ledger.events";
     public const string OutboxSection = "Outbox";
+    public const string OutboxRetentionSection = "Outbox:Retention";
+    public const string InboxRetentionSection = "Inbox:Retention";
     public const string ActivitySubscriptionSetting = "Messaging:ActivitySubscription";
     public const string DefaultActivitySubscription = "activity";
 
@@ -42,11 +45,13 @@ internal static class MessagingSetup
 
         services.AddServiceBusTransport(options => options.EntityName = topic);
         services.AddOutboxDispatcher(options => configuration.GetSection(OutboxSection).Bind(options));
+        services.AddOutboxRetention(options => configuration.GetSection(OutboxRetentionSection).Bind(options));
 
         var activity = configuration[ActivitySubscriptionSetting];
         services.AddSingleton(new ActivitySubscription(
             topic, string.IsNullOrWhiteSpace(activity) ? DefaultActivitySubscription : activity));
         services.AddHostedService<ActivityConsumer>();
+        services.AddInboxRetention(options => configuration.GetSection(InboxRetentionSection).Bind(options));
 
         // degraded, not unhealthy: the ledger still takes money while messages wait in the table
         services.AddHealthChecks()
