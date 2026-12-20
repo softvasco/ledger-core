@@ -9,9 +9,12 @@ public sealed class LedgerMetrics
 {
     public const string TransferOutcomeTag = "ledger.transfer.outcome";
     public const string ProjectionTag = "ledger.projection";
+    public const string ConsumerTag = "ledger.consumer";
+    public const string DeadLetterReasonTag = "ledger.dead_letter.reason";
 
     private readonly Counter<long> _transfers;
     private readonly Histogram<double> _projectionLag;
+    private readonly Counter<long> _deadLettered;
     private readonly TimeProvider _clock;
 
     public LedgerMetrics(IMeterFactory meters, TimeProvider clock)
@@ -23,8 +26,16 @@ public sealed class LedgerMetrics
         _transfers = meter.CreateCounter<long>("ledger.transfers", "{transfer}", "Transfers that reached a final status.");
         _projectionLag = meter.CreateHistogram<double>(
             "ledger.projection.lag", "s", "Time from an event occurring to a projection applying it.");
+        _deadLettered = meter.CreateCounter<long>(
+            "ledger.messages.dead_lettered", "{message}", "Messages a consumer parked instead of handling; alert on any.");
         _clock = clock;
     }
+
+    public void MessageDeadLettered(string consumer, string reason) =>
+        _deadLettered.Add(
+            1,
+            new KeyValuePair<string, object?>(ConsumerTag, consumer),
+            new KeyValuePair<string, object?>(DeadLetterReasonTag, reason));
 
     public void TransferEnded(TransferStatus status) =>
         _transfers.Add(1, new KeyValuePair<string, object?>(TransferOutcomeTag, Outcome(status)));

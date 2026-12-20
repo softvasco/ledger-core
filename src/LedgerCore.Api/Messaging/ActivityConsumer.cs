@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
+using LedgerCore.Application.Diagnostics;
 using LedgerCore.Infrastructure.Messaging.Activity;
 
 namespace LedgerCore.Api.Messaging;
@@ -9,6 +10,7 @@ internal sealed partial class ActivityConsumer(
     ServiceBusClient client,
     AccountActivityRecorder recorder,
     ActivitySubscription subscription,
+    LedgerMetrics metrics,
     ILogger<ActivityConsumer> logger) : BackgroundService
 {
     public const string UnreadablePayload = "UnreadablePayload";
@@ -47,6 +49,7 @@ internal sealed partial class ActivityConsumer(
         {
             // the same bytes fail the same way every time, so nine more deliveries would only delay the alert
             LogPoison(exception, message.MessageId, message.Subject);
+            metrics.MessageDeadLettered(AccountActivityRecorder.Consumer, UnreadablePayload);
             await args.DeadLetterMessageAsync(message, UnreadablePayload, exception.Message, args.CancellationToken)
                 .ConfigureAwait(false);
             return;
