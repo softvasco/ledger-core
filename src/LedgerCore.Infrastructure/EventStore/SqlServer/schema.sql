@@ -47,6 +47,10 @@ create table dbo.outbox_messages (
     last_error nvarchar(max) null
 );
 
+-- the retention services delete by these, every hour, from tables that only grow otherwise
+if not exists (select 1 from sys.indexes where name = N'outbox_messages_dispatched_at' and object_id = object_id(N'dbo.outbox_messages'))
+create index outbox_messages_dispatched_at on dbo.outbox_messages (dispatched_at) where dispatched_at is not null;
+
 -- the activity consumer's tables; a real subscriber would keep them in a database of its own
 if object_id(N'dbo.inbox_messages', N'U') is null
 create table dbo.inbox_messages (
@@ -55,6 +59,9 @@ create table dbo.inbox_messages (
     handled_at datetimeoffset not null,
     constraint inbox_messages_pk primary key (message_id, consumer)
 );
+
+if not exists (select 1 from sys.indexes where name = N'inbox_messages_handled_at' and object_id = object_id(N'dbo.inbox_messages'))
+create index inbox_messages_handled_at on dbo.inbox_messages (handled_at);
 
 if object_id(N'dbo.account_activity', N'U') is null
 create table dbo.account_activity (

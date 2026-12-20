@@ -65,6 +65,18 @@ public class SqlServerEventStoreTests(SqlServerFixture fixture)
         await fixture.Store.CreateSchemaAsync(Token);
     }
 
+    [Theory]
+    [InlineData("outbox_messages_dispatched_at")]
+    [InlineData("inbox_messages_handled_at")]
+    public async Task The_retention_deletes_have_an_index_to_use(string index)
+    {
+        await using var connection = await Open();
+        await using var command = new SqlCommand("select count(*) from sys.indexes where name = @index", connection);
+        command.Parameters.AddWithValue("@index", index);
+
+        Assert.Equal(1, (int)(await command.ExecuteScalarAsync(Token))!);
+    }
+
     // same case as the PostgreSQL test: position 7 still open while position 8 tries to commit
     [Fact]
     public async Task Read_all_never_skips_an_event_that_commits_late()

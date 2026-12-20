@@ -54,6 +54,17 @@ public class PostgresEventStoreTests(PostgresFixture fixture)
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("outbox_messages_dispatched_at")]
+    [InlineData("inbox_messages_handled_at")]
+    public async Task The_retention_deletes_have_an_index_to_use(string index)
+    {
+        await using var command = fixture.DataSource.CreateCommand("select exists (select 1 from pg_indexes where indexname = @index)");
+        command.Parameters.AddWithValue("index", index);
+
+        Assert.True((bool)(await command.ExecuteScalarAsync(Token))!);
+    }
+
     // the case from the blog post: an earlier position still uncommitted while a later append tries to go ahead
     [Fact]
     public async Task Read_all_never_skips_an_event_that_commits_late()
