@@ -24,3 +24,4 @@
 | [0020](0020-crypto-shredding-for-personal-data-in-events.md) | Crypto-shredding for personal data in events | Accepted |
 | [0021](0021-settings-from-app-configuration-secrets-from-key-vault.md) | Settings from App Configuration, secrets from Key Vault | Accepted |
 | [0022](0022-outbox-and-at-least-once-delivery.md) | An outbox in the append, delivered at least once | Accepted |
+| [0023](0023-an-inbox-for-the-activity-consumer.md) | An inbox for the activity consumer | Accepted |
