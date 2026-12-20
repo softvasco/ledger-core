@@ -90,6 +90,8 @@ internal static class StorageSetup
         services.AddSingleton(sp => new AccountActivityRecorder(
             sp.GetRequiredService<NpgsqlDataSource>(),
             new PostgreSqlInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
+        services.AddSingleton<IInboxRetentionStore>(sp =>
+            new PostgreSqlInboxRetentionStore(sp.GetRequiredService<NpgsqlDataSource>(), new InboxTable()));
         services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>
         {
             await sp.GetRequiredService<PostgresEventStore>().CreateSchemaAsync(cancellationToken);
@@ -117,6 +119,8 @@ internal static class StorageSetup
         services.AddSingleton(sp => new AccountActivityRecorder(
             sp.GetRequiredService<DbDataSource>(),
             new SqlServerInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
+        services.AddSingleton<IInboxRetentionStore>(sp =>
+            new SqlServerInboxRetentionStore(sp.GetRequiredService<DbDataSource>(), new InboxTable()));
 
         // balances survive a restart here, so the catch-up carries on instead of replaying every event
         services.AddSingleton(_ => new SqlServerAccountReadModel(connectionString));

@@ -82,6 +82,39 @@ public class ActivityConsumerTests(PostgresContainer database, ServiceBusEmulato
         await deadLetters.CompleteMessageAsync(parked, Token);
     }
 
+    [Fact]
+    public async Task A_handled_message_leaves_the_inbox_after_the_retention_window_and_its_lines_stay()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString, new()
+        {
+            ["Inbox:Retention:RetainFor"] = "00:00:01",
+            ["Inbox:Retention:Interval"] = "00:00:01",
+        });
+        _ = api.Services;
+        var account = Guid.CreateVersion7();
+        var messageId = Guid.CreateVersion7().ToString();
+
+        await using var serviceBus = new ServiceBusClient(emulator.ConnectionString);
+        await using var sender = serviceBus.CreateSender("ledger.events");
+        await sender.SendMessageAsync(
+            new ServiceBusMessage($$"""{"accountId":"{{account}}","currency":"EUR","occurredAt":"2026-12-20T22:30:00+00:00"}""")
+            {
+                MessageId = messageId,
+                Subject = "ledger.account.opened.v1",
+            },
+            Token);
+        await WaitForLines(account);
+
+        var deadline = DateTimeOffset.UtcNow + Patience;
+        while (DateTimeOffset.UtcNow < deadline && await InboxHas(messageId))
+        {
+            await Task.Delay(200, Token);
+        }
+
+        Assert.False(await InboxHas(messageId));
+        Assert.Equal(["Opened"], await LinesFor(account));
+    }
+
     private async Task<List<string>> WaitForLines(Guid account)
     {
         var deadline = DateTimeOffset.UtcNow + Patience;
@@ -110,6 +143,14 @@ public class ActivityConsumerTests(PostgresContainer database, ServiceBusEmulato
         }
     }
 
+    private async Task<bool> InboxHas(string messageId)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        await using var command = dataSource.CreateCommand("select exists (select 1 from inbox_messages where message_id = @id)");
+        command.Parameters.AddWithValue("id", messageId);
+        return (bool)(await command.ExecuteScalarAsync(Token))!;
+    }
+
     private async Task<List<string>> LinesFor(Guid account)
     {
         await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
@@ -126,13 +167,19 @@ public class ActivityConsumerTests(PostgresContainer database, ServiceBusEmulato
         return lines;
     }
 
-    private sealed class Api(string ledgerConnectionString, string serviceBusConnectionString) : LedgerApi
+    private sealed class Api(
+        string ledgerConnectionString, string serviceBusConnectionString, Dictionary<string, string>? settings = null)
+        : LedgerApi
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.UseSetting("ConnectionStrings:Ledger", ledgerConnectionString);
             builder.UseSetting("ConnectionStrings:ServiceBus", serviceBusConnectionString);
+            foreach (var (key, value) in settings ?? [])
+            {
+                builder.UseSetting(key, value);
+            }
         }
     }
 }
