@@ -1,3 +1,4 @@
+using System.Data.Common;
 using LedgerCore.Application.Accounts;
 using LedgerCore.Application.EventStore;
 using LedgerCore.Application.Idempotency;
@@ -12,12 +13,14 @@ using LedgerCore.Infrastructure.EventStore.Serialization;
 using LedgerCore.Infrastructure.EventStore.SqlServer;
 using LedgerCore.Infrastructure.Idempotency;
 using LedgerCore.Infrastructure.Messaging;
+using LedgerCore.Infrastructure.Messaging.Activity;
 using LedgerCore.Infrastructure.PersonalData;
 using LedgerCore.Infrastructure.ReadModels;
 using LedgerCore.Infrastructure.Snapshots;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using OutboxKit;
+using OutboxKit.Inbox;
 using OutboxKit.Stores;
 
 namespace LedgerCore.Api.Storage;
@@ -84,6 +87,9 @@ internal static class StorageSetup
                 sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
         services.AddSingleton<IOutboxStore>(sp => new PostgreSqlOutboxStore(sp.GetRequiredService<NpgsqlDataSource>(), new OutboxTable()));
+        services.AddSingleton(sp => new AccountActivityRecorder(
+            sp.GetRequiredService<NpgsqlDataSource>(),
+            new PostgreSqlInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
         services.AddHostedService(sp => new SchemaSetup(async cancellationToken =>
         {
             await sp.GetRequiredService<PostgresEventStore>().CreateSchemaAsync(cancellationToken);
@@ -106,8 +112,11 @@ internal static class StorageSetup
             SqlServerSnapshotStore.ForAccounts(connectionString, sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IIdempotencyStore>(sp => new SqlServerIdempotencyStore(
             connectionString, sp.GetRequiredService<IdempotencyOptions>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IOutboxStore>(_ =>
-            new SqlServerOutboxStore(SqlClientFactory.Instance.CreateDataSource(connectionString), new OutboxTable()));
+        services.AddSingleton(_ => SqlClientFactory.Instance.CreateDataSource(connectionString));
+        services.AddSingleton<IOutboxStore>(sp => new SqlServerOutboxStore(sp.GetRequiredService<DbDataSource>(), new OutboxTable()));
+        services.AddSingleton(sp => new AccountActivityRecorder(
+            sp.GetRequiredService<DbDataSource>(),
+            new SqlServerInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
 
         // balances survive a restart here, so the catch-up carries on instead of replaying every event
         services.AddSingleton(_ => new SqlServerAccountReadModel(connectionString));

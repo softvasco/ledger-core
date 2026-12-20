@@ -12,8 +12,10 @@ internal static class MessagingSetup
     public const string TopicSetting = "Messaging:Topic";
     public const string DefaultTopic = "ledger.events";
     public const string OutboxSection = "Outbox";
+    public const string ActivitySubscriptionSetting = "Messaging:ActivitySubscription";
+    public const string DefaultActivitySubscription = "activity";
 
-    /// <summary>With ConnectionStrings:ServiceBus, the topic sender, and the outbox relay if there is a database.</summary>
+    /// <summary>With ConnectionStrings:ServiceBus, the topic sender, and the outbox relay and activity consumer if there is a database.</summary>
     public static IServiceCollection AddLedgerMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName);
@@ -40,6 +42,11 @@ internal static class MessagingSetup
 
         services.AddServiceBusTransport(options => options.EntityName = topic);
         services.AddOutboxDispatcher(options => configuration.GetSection(OutboxSection).Bind(options));
+
+        var activity = configuration[ActivitySubscriptionSetting];
+        services.AddSingleton(new ActivitySubscription(
+            topic, string.IsNullOrWhiteSpace(activity) ? DefaultActivitySubscription : activity));
+        services.AddHostedService<ActivityConsumer>();
 
         // degraded, not unhealthy: the ledger still takes money while messages wait in the table
         services.AddHealthChecks()

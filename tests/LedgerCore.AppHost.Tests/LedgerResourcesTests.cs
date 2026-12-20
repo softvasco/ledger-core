@@ -67,13 +67,15 @@ public class LedgerResourcesTests
     }
 
     [Fact]
-    public async Task The_emulator_has_the_topic_and_subscription_the_api_and_compose_use()
+    public async Task The_emulator_has_the_topic_and_subscriptions_the_api_and_compose_use()
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
 
         var topic = Assert.Single(builder.Resources.OfType<AzureServiceBusTopicResource>());
         Assert.Equal("ledger.events", topic.TopicName);
-        Assert.Equal("audit", Assert.Single(builder.Resources.OfType<AzureServiceBusSubscriptionResource>()).SubscriptionName);
+        Assert.Equal(
+            ["activity", "audit"],
+            builder.Resources.OfType<AzureServiceBusSubscriptionResource>().Select(s => s.SubscriptionName).Order());
     }
 
     [Fact]

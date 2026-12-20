@@ -1,0 +1,115 @@
+using System.Net.Http.Json;
+using Azure.Messaging.ServiceBus;
+using LedgerCore.Api.Accounts;
+using Microsoft.AspNetCore.Hosting;
+using Npgsql;
+
+namespace LedgerCore.Api.Tests.Messaging;
+
+public class ActivityConsumerTests(PostgresContainer database, ServiceBusEmulator emulator)
+    : IClassFixture<PostgresContainer>, IClassFixture<ServiceBusEmulator>
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task An_opened_account_shows_up_in_its_activity_through_the_topic()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString);
+        using var client = api.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/accounts", new OpenAccountRequest("PT50 0002 0123 1234 5678 9015 4", "EUR"), Token);
+        var account = (await response.Content.ReadFromJsonAsync<AccountOpenedResponse>(Token))!.Id;
+
+        Assert.Equal(["Opened"], await WaitForLines(account));
+    }
+
+    [Fact]
+    public async Task The_same_message_delivered_twice_adds_its_lines_once()
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString);
+        _ = api.Services;
+        var account = Guid.CreateVersion7();
+        var messageId = Guid.CreateVersion7().ToString();
+
+        // what a relay does when it dies between the send and marking the row: same id, sent again
+        await using var serviceBus = new ServiceBusClient(emulator.ConnectionString);
+        await using var sender = serviceBus.CreateSender("ledger.events");
+        for (var copy = 0; copy < 2; copy++)
+        {
+            await sender.SendMessageAsync(
+                new ServiceBusMessage($$"""{"accountId":"{{account}}","currency":"EUR","occurredAt":"2026-12-20T19:30:00+00:00"}""")
+                {
+                    MessageId = messageId,
+                    Subject = "ledger.account.opened.v1",
+                },
+                Token);
+        }
+
+        await WaitForLines(account);
+        await WaitUntilTheSubscriptionIsEmpty(serviceBus);
+
+        Assert.Equal(["Opened"], await LinesFor(account));
+
+        // without the inbox the second copy would hit the primary key, fail every delivery and end up here
+        await using var deadLetters = serviceBus.CreateReceiver(
+            "ledger.events", "activity", new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+        Assert.Null(await deadLetters.PeekMessageAsync(cancellationToken: Token));
+    }
+
+    private async Task<List<string>> WaitForLines(Guid account)
+    {
+        var deadline = DateTimeOffset.UtcNow + Patience;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var lines = await LinesFor(account);
+            if (lines.Count > 0)
+            {
+                return lines;
+            }
+
+            await Task.Delay(200, Token);
+        }
+
+        return [];
+    }
+
+    // both copies completed means the second one went through the inbox too, not that it's still waiting
+    private static async Task WaitUntilTheSubscriptionIsEmpty(ServiceBusClient serviceBus)
+    {
+        await using var receiver = serviceBus.CreateReceiver("ledger.events", "activity");
+        var deadline = DateTimeOffset.UtcNow + Patience;
+        while (DateTimeOffset.UtcNow < deadline && await receiver.PeekMessageAsync(cancellationToken: Token) is not null)
+        {
+            await Task.Delay(200, Token);
+        }
+    }
+
+    private async Task<List<string>> LinesFor(Guid account)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        await using var command = dataSource.CreateCommand("select kind from account_activity where account_id = @account");
+        command.Parameters.AddWithValue("account", account);
+
+        var lines = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(Token);
+        while (await reader.ReadAsync(Token))
+        {
+            lines.Add(reader.GetString(0));
+        }
+
+        return lines;
+    }
+
+    private sealed class Api(string ledgerConnectionString, string serviceBusConnectionString) : LedgerApi
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseSetting("ConnectionStrings:Ledger", ledgerConnectionString);
+            builder.UseSetting("ConnectionStrings:ServiceBus", serviceBusConnectionString);
+        }
+    }
+}
