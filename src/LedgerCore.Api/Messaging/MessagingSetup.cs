@@ -12,6 +12,7 @@ internal static class MessagingSetup
     public const string TopicSetting = "Messaging:Topic";
     public const string DefaultTopic = "ledger.events";
     public const string OutboxSection = "Outbox";
+    public const string OutboxRetentionSection = "Outbox:Retention";
     public const string ActivitySubscriptionSetting = "Messaging:ActivitySubscription";
     public const string DefaultActivitySubscription = "activity";
 
@@ -42,6 +43,7 @@ internal static class MessagingSetup
 
         services.AddServiceBusTransport(options => options.EntityName = topic);
         services.AddOutboxDispatcher(options => configuration.GetSection(OutboxSection).Bind(options));
+        services.AddOutboxRetention(options => configuration.GetSection(OutboxRetentionSection).Bind(options));
 
         var activity = configuration[ActivitySubscriptionSetting];
         services.AddSingleton(new ActivitySubscription(

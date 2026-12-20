@@ -86,7 +86,7 @@ internal static class StorageSetup
             PostgresSnapshotStore.ForAccounts(
                 sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<PersonalDataProtector>()));
         services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
-        services.AddSingleton<IOutboxStore>(sp => new PostgreSqlOutboxStore(sp.GetRequiredService<NpgsqlDataSource>(), new OutboxTable()));
+        AddOutboxStore(services, sp => new PostgreSqlOutboxStore(sp.GetRequiredService<NpgsqlDataSource>(), new OutboxTable()));
         services.AddSingleton(sp => new AccountActivityRecorder(
             sp.GetRequiredService<NpgsqlDataSource>(),
             new PostgreSqlInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
@@ -113,7 +113,7 @@ internal static class StorageSetup
         services.AddSingleton<IIdempotencyStore>(sp => new SqlServerIdempotencyStore(
             connectionString, sp.GetRequiredService<IdempotencyOptions>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(_ => SqlClientFactory.Instance.CreateDataSource(connectionString));
-        services.AddSingleton<IOutboxStore>(sp => new SqlServerOutboxStore(sp.GetRequiredService<DbDataSource>(), new OutboxTable()));
+        AddOutboxStore(services, sp => new SqlServerOutboxStore(sp.GetRequiredService<DbDataSource>(), new OutboxTable()));
         services.AddSingleton(sp => new AccountActivityRecorder(
             sp.GetRequiredService<DbDataSource>(),
             new SqlServerInbox(new InboxTable(), sp.GetRequiredService<TimeProvider>())));
@@ -133,6 +133,14 @@ internal static class StorageSetup
             await sp.GetRequiredService<SqlServerPersonalDataKeys>().CreateSchemaAsync(cancellationToken);
             await sp.GetRequiredService<SqlServerAccountReadModel>().CreateSchemaAsync(cancellationToken);
         }));
+    }
+
+    // one instance behind both: the relay reads through one and the retention service deletes through the other
+    private static void AddOutboxStore(IServiceCollection services, Func<IServiceProvider, SqlOutboxStore> create)
+    {
+        services.AddSingleton(create);
+        services.AddSingleton<IOutboxStore>(sp => sp.GetRequiredService<SqlOutboxStore>());
+        services.AddSingleton<IOutboxRetentionStore>(sp => sp.GetRequiredService<SqlOutboxStore>());
     }
 
     private static void AddInMemorySummaries(IServiceCollection services)
