@@ -1,0 +1,78 @@
+# Messaging
+
+The ledger tells other services about accounts and transfers through one Service Bus topic. This page is for someone writing a consumer: what goes out, where, and what happens when sending or handling fails. The reasoning is in [ADR 22](adr/0022-outbox-and-at-least-once-delivery.md) (sending) and [ADR 23](adr/0023-an-inbox-for-the-activity-consumer.md) (receiving).
+
+```mermaid
+flowchart LR
+    append[Append events] -->|same transaction| outbox[(outbox_messages)]
+    outbox --> relay[Relay, one per API instance]
+    relay --> topic{{ledger.events}}
+    topic --> audit[audit subscription]
+    topic --> activity[activity subscription]
+    activity --> consumer[ActivityConsumer]
+    consumer --> inbox[(inbox_messages + account_activity)]
+```
+
+## Topic and subscriptions
+
+There's one topic, `ledger.events` (`Messaging:Topic` changes it). Everything the ledger publishes goes there, and a consumer filters by type if it only wants some of it.
+
+| Subscription | Who reads it | Notes |
+|---|---|---|
+| `audit` | nobody in this repo | Left for you to read with Service Bus Explorer or a script, to see what the ledger sends. |
+| `activity` | `ActivityConsumer` in the API | Builds the per-account activity feed. `Messaging:ActivitySubscription` renames it. |
+
+Both are created by the AppHost and by [deploy/servicebus/config.json](../deploy/servicebus/config.json) for docker compose. A new consumer gets its own subscription: two consumers sharing one would split the messages between them, not each get a copy.
+
+## Message types
+
+| Type (`Subject`) | When | Payload |
+|---|---|---|
+| `ledger.account.opened.v1` | An account is opened | `accountId`, `currency`, `occurredAt` |
+| `ledger.transfer.completed.v1` | Both legs of a transfer are posted | `transferId`, `sourceAccountId`, `destinationAccountId`, `amount`, `currency`, `occurredAt` |
+| `ledger.transfer.failed.v1` | A transfer is rejected or compensated | `transferId`, `reason`, `occurredAt` |
+
+The contracts live in `src/LedgerCore.Contracts`, one folder per version. Their JSON schemas are checked in under `tests/LedgerCore.Contracts.Tests/Schemas`, and `PublishedSchemaTests` fails on any change to a published shape, so a change is always a deliberate edit of the snapshot. Adding an optional field stays in the same version; renaming, removing or retyping one means a `V2` record next to the `V1`, both published until every consumer has moved ([ADR 16](adr/0016-integration-events-in-their-own-project.md)).
+
+There's no IBAN or name in any payload on purpose. A consumer that needs one asks the API.
+
+## What a message carries
+
+| Field | Value |
+|---|---|
+| `MessageId` | The outbox id, a version 7 Guid. The same on every resend of the same message. |
+| `Subject` | The type, as in the table above. |
+| `ContentType` | `application/json` |
+| Body | The contract as camelCase JSON. Amounts are JSON numbers with up to four decimals; read them into a `decimal`, never a `double`. |
+| `outbox-ordering-key` | The stream id (the account or transfer), as an application property. |
+| `traceparent` | The W3C trace context of the request that made the event, so a consumer's span joins the same trace. |
+
+## Sending: the relay
+
+Integration events are written to `outbox_messages` in the same transaction as the ledger events, so a message exists only if its events do. A relay in every API instance claims batches from that table and sends them.
+
+- A failed send waits 1 second, then 2, 4 and so on, doubling up to 5 minutes (`Outbox:Retry:FirstDelay`, `Outbox:Retry:MaxDelay`).
+- After 10 failed sends (`Outbox:Retry:MaxAttempts`) the message is parked in the table and the rest go on. A parked message needs someone to look at it; nothing resends it by itself.
+- A failed send stops the rest of its batch, so one stream's messages never overtake each other.
+- A claim lasts 30 seconds (`Outbox:ClaimDuration`). A relay that dies mid-batch leaves its messages to the next one when the claim runs out, which is when a duplicate can happen.
+- `/health` reports degraded when the relay hasn't finished a batch for a minute or the oldest pending message is over five minutes old.
+
+So delivery is at least once, and in order per stream as long as the consumer handles one message per stream at a time.
+
+## Receiving: retries and dead letters
+
+Both subscriptions use the same Service Bus settings: a lock of one minute and a `MaxDeliveryCount` of 10. Messages live for an hour in the emulator config; set something longer in a real namespace.
+
+`ActivityConsumer` is the pattern to copy:
+
+- It completes a message by hand, only after its own transaction has committed. A crash before the complete means a redelivery, not a lost message.
+- It records the `MessageId` in `inbox_messages` in the same transaction as its writes, and skips an id it has seen. That's what makes the redelivery, and the relay's duplicates, harmless.
+- A payload it can't read goes straight to the dead-letter queue with the reason `UnreadablePayload`, an error log and a tick on `ledger.messages.dead_lettered`. Retrying the same bytes would only fail nine more times.
+- Anything else that throws (the database is down, say) abandons the message, and Service Bus redelivers it after the lock. After 10 deliveries it dead-letters it with `MaxDeliveryCountExceeded`.
+- A type it doesn't know is completed and ignored, so publishing a new type never breaks it.
+
+Dead-lettered messages stay in the subscription's dead-letter queue (`activity/$deadletterqueue`) until someone reads them. Alert on `ledger.messages.dead_lettered` and on the dead-letter count, not on the logs.
+
+## Running it locally
+
+The AppHost starts the Service Bus emulator with the topic and both subscriptions. Without Aspire, `docker compose up` does the same from `deploy/servicebus/config.json`. The API only starts the relay and the consumer when both `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` are set; with only the bus it can send nothing, because there's no outbox table in memory.
