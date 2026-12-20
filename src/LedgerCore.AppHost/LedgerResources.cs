@@ -35,7 +35,9 @@ public static class LedgerResources
         var database = builder.CreateResourceBuilder(ledger);
 
         var bus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
-        bus.AddServiceBusTopic("ledger-events", "ledger.events").AddServiceBusSubscription("audit");
+        var events = bus.AddServiceBusTopic("ledger-events", "ledger.events");
+        events.AddServiceBusSubscription("audit");
+        events.AddServiceBusSubscription("activity");
 
         // empty locally, so the API runs on its appsettings until a key is added in the emulator
         var settings = builder.AddAzureAppConfiguration("appconfig").RunAsEmulator();
