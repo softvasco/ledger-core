@@ -55,9 +55,11 @@ public class PostgresEventStoreTests(PostgresFixture fixture)
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData("outbox_messages_pending")]
+    [InlineData("outbox_messages_pending_key")]
     [InlineData("outbox_messages_dispatched_at")]
     [InlineData("inbox_messages_handled_at")]
-    public async Task The_retention_deletes_have_an_index_to_use(string index)
+    public async Task The_relay_and_the_retention_deletes_have_an_index_to_use(string index)
     {
         await using var command = fixture.DataSource.CreateCommand("select exists (select 1 from pg_indexes where indexname = @index)");
         command.Parameters.AddWithValue("index", index);

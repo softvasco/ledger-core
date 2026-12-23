@@ -82,7 +82,7 @@ Both tables would grow forever, so the API runs outbox-kit's retention services 
 | `outbox_messages`, sent rows only | 7 days | `Outbox:Retention:RetainFor` |
 | `inbox_messages` | 14 days | `Inbox:Retention:RetainFor` |
 
-Parked outbox rows are never deleted by it. The inbox window is the one to be careful with: once an id is gone, a late copy of that message is handled again. Fourteen days covers the relay's retries and a dead letter someone requeues a week later; make it longer if your dead letters sit for longer than that.
+A sent row that something else has locked is left for the next run, on both databases. Parked outbox rows are never deleted by it. The inbox window is the one to be careful with: once an id is gone, a late copy of that message is handled again. Fourteen days covers the relay's retries and a dead letter someone requeues a week later; make it longer if your dead letters sit for longer than that.
 
 ## Running it locally
 

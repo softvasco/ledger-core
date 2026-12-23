@@ -25,6 +25,7 @@ Each engine gets its own SQL rather than a lowest common denominator. These are 
 | Upsert (snapshots, idempotency keys) | `insert ... on conflict do update` | `update with (updlock, serializable)`, then insert where not exists |
 | Event JSON | `jsonb` | `nvarchar(max)` with an `isjson` check |
 | Reader during an open append | sees the last committed row (MVCC) | blocks on the locked rows, unless READ_COMMITTED_SNAPSHOT is on |
+| Outbox rows another session holds | `for update skip locked` passes over them | `readpast` passes over them only where the query reads the locked row, so the cleanup picks ids first and deletes by key |
 | Read model | in memory, rebuilt on start | tables through EF Core (ADR 0013) |
 
 The two rows that matter most:
