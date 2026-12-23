@@ -47,6 +47,17 @@ create table dbo.outbox_messages (
     last_error nvarchar(max) null
 );
 
+-- the relay reads pending rows in this order, and checks each for an older one with the same key
+if not exists (select 1 from sys.indexes where name = N'outbox_messages_pending' and object_id = object_id(N'dbo.outbox_messages'))
+create index outbox_messages_pending on dbo.outbox_messages (created_at, id)
+    where dispatched_at is null and dead_lettered_at is null;
+
+-- the included columns save a table lookup per row, just to read nulls the filter already promises
+if not exists (select 1 from sys.indexes where name = N'outbox_messages_pending_key' and object_id = object_id(N'dbo.outbox_messages'))
+create index outbox_messages_pending_key on dbo.outbox_messages (ordering_key, created_at, id)
+    include (dispatched_at, dead_lettered_at)
+    where dispatched_at is null and dead_lettered_at is null;
+
 -- the retention services delete by these, every hour, from tables that only grow otherwise
 if not exists (select 1 from sys.indexes where name = N'outbox_messages_dispatched_at' and object_id = object_id(N'dbo.outbox_messages'))
 create index outbox_messages_dispatched_at on dbo.outbox_messages (dispatched_at) where dispatched_at is not null;

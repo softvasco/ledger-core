@@ -15,8 +15,9 @@
     <PackageReference Include="Aspire.Hosting.Keycloak" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.SqlServer" />
-    <!-- pinning is off here, so the fixed version needs a direct reference -->
+    <!-- pinning is off here, so the fixed versions need a direct reference -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>

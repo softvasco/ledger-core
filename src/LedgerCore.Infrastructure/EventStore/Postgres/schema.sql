@@ -43,6 +43,12 @@ create table if not exists outbox_messages (
     last_error text
 );
 
+-- the relay reads pending rows in this order, and checks each for an older one with the same key
+create index if not exists outbox_messages_pending on outbox_messages (created_at, id)
+    where dispatched_at is null and dead_lettered_at is null;
+create index if not exists outbox_messages_pending_key on outbox_messages (ordering_key, created_at, id)
+    where dispatched_at is null and dead_lettered_at is null;
+
 -- the retention services delete by these, every hour, from tables that only grow otherwise
 create index if not exists outbox_messages_dispatched_at on outbox_messages (dispatched_at) where dispatched_at is not null;
 
