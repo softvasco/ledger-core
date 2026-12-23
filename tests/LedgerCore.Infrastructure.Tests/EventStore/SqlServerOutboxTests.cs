@@ -1,7 +1,9 @@
 using LedgerCore.Application.EventStore;
 using LedgerCore.Infrastructure.EventStore.SqlServer;
-using Microsoft.Data.SqlClient;
 using LedgerCore.Infrastructure.PersonalData;
+using Microsoft.Data.SqlClient;
+using OutboxKit;
+using OutboxKit.Stores;
 
 namespace LedgerCore.Infrastructure.Tests.EventStore;
 
@@ -49,6 +51,37 @@ public sealed class SqlServerOutboxTests(SqlServerFixture fixture) : IClassFixtu
             () => fixture.Store.AppendAsync(stream, 0, [Happened(1)], [new ThingShipped(1)], Token));
 
         Assert.Empty(await fixture.Store.ReadStreamAsync(stream, 0, Token).ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task Cleanup_leaves_a_sent_row_that_is_locked_for_the_next_run_instead_of_waiting()
+    {
+        var held = NewStream();
+        var free = NewStream();
+        await _store.AppendAsync(held, 0, [Happened(1)], [new ThingShipped(1)], Token);
+        await _store.AppendAsync(free, 0, [Happened(1)], [new ThingShipped(1)], Token);
+        await using var connection = new SqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync(Token);
+        await ExecuteAsync(connection, null, "update dbo.outbox_messages set dispatched_at = @sent where ordering_key in (@held, @free)");
+
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(Token);
+        await ExecuteAsync(connection, transaction, "update dbo.outbox_messages set payload = payload where ordering_key = @held");
+        var outbox = new SqlServerOutboxStore(
+            SqlClientFactory.Instance.CreateDataSource(fixture.ConnectionString + ";Command Timeout=5"), new OutboxTable());
+        await outbox.DeleteDispatchedAsync(TestOutbox.Now.AddDays(1), 1000, Token);
+        await transaction.RollbackAsync(Token);
+
+        Assert.Single(await OutboxRowsFor(held));
+        Assert.Empty(await OutboxRowsFor(free));
+
+        async Task ExecuteAsync(SqlConnection on, SqlTransaction? within, string sql)
+        {
+            await using var command = new SqlCommand(sql, on, within);
+            command.Parameters.AddWithValue("@sent", TestOutbox.Now);
+            command.Parameters.AddWithValue("@held", held.ToString());
+            command.Parameters.AddWithValue("@free", free.ToString());
+            await command.ExecuteNonQueryAsync(Token);
+        }
     }
 
     private static StreamId NewStream() => StreamId.For("test", Guid.CreateVersion7());
