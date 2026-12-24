@@ -6,10 +6,29 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # the title check only takes Conventional Commits
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # these follow the .NET version, and one major bump holds back every patch in the same group
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
     groups:
       # test packages move together and rarely break anything
       test:
         patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.Extensions.TimeProvider.Testing"]
+      # a new Aspire major needs code changes, so it gets a PR of its own
+      aspire:
+        patterns: ["Aspire.*"]
       everything-else:
         patterns: ["*"]
   - package-ecosystem: github-actions
