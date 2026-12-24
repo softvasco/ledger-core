@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using LedgerCore.Application.Diagnostics;
 using LedgerCore.Infrastructure.Messaging.Activity;
+using OutboxKit;
 
 namespace LedgerCore.Api.Messaging;
 
@@ -39,6 +41,8 @@ internal sealed partial class ActivityConsumer(
     private async Task HandleAsync(ProcessMessageEventArgs args)
     {
         var message = args.Message;
+        message.ApplicationProperties.TryGetValue(OutboxTracing.TraceParentHeader, out var traceParent);
+        using var span = OutboxTracing.StartProcess(message.Subject, message.MessageId, traceParent as string);
         bool recorded;
         try
         {
@@ -48,11 +52,17 @@ internal sealed partial class ActivityConsumer(
         catch (JsonException exception)
         {
             // the same bytes fail the same way every time, so nine more deliveries would only delay the alert
+            span?.SetStatus(ActivityStatusCode.Error, UnreadablePayload);
             LogPoison(exception, message.MessageId, message.Subject);
             metrics.MessageDeadLettered(AccountActivityRecorder.Consumer, UnreadablePayload);
             await args.DeadLetterMessageAsync(message, UnreadablePayload, exception.Message, args.CancellationToken)
                 .ConfigureAwait(false);
             return;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            span?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            throw;
         }
 
         if (!recorded)

@@ -18,13 +18,14 @@ using LedgerCore.Application.Snapshots;
 using LedgerCore.Application.Transfers;
 using LedgerCore.Infrastructure.Projections;
 using LedgerCore.ServiceDefaults;
+using OutboxKit;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddLedgerAppConfiguration();
 builder.AddLedgerKeyVault();
 
-builder.AddServiceDefaults(LedgerTelemetry.SourceName);
+builder.AddServiceDefaults(LedgerTelemetry.SourceName, OutboxMetrics.MeterName);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 builder.Services.AddLedgerOpenApi();

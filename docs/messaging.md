@@ -56,6 +56,7 @@ Integration events are written to `outbox_messages` in the same transaction as t
 - A failed send stops the rest of its batch, so one stream's messages never overtake each other.
 - A claim lasts 30 seconds (`Outbox:ClaimDuration`). A relay that dies mid-batch leaves its messages to the next one when the claim runs out, which is when a duplicate can happen.
 - `/health` reports degraded when the relay hasn't finished a batch for a minute or the oldest pending message is over five minutes old.
+- `outbox.messages.oldest_pending.age` shows the same wait before it gets that far. Every API instance reads the same table, so take the max across instances, not the sum. The same goes for `outbox.messages.pending`.
 
 So delivery is at least once, and in order per stream as long as the consumer handles one message per stream at a time.
 
@@ -69,6 +70,7 @@ Both subscriptions use the same Service Bus settings: a lock of one minute and a
 - It records the `MessageId` in `inbox_messages` in the same transaction as its writes, and skips an id it has seen. That's what makes the redelivery, and the relay's duplicates, harmless.
 - A payload it can't read goes straight to the dead-letter queue with the reason `UnreadablePayload`, an error log and a tick on `ledger.messages.dead_lettered`. Retrying the same bytes would only fail nine more times.
 - Anything else that throws (the database is down, say) abandons the message, and Service Bus redelivers it after the lock. After 10 deliveries it dead-letters it with `MaxDeliveryCountExceeded`.
+- It starts a `process` span from the message's `traceparent` property. The relay sends that property, so the request, the send and the handling are one trace, even when the relay picks the message up minutes later.
 - A type it doesn't know is completed and ignored, so publishing a new type never breaks it.
 
 Dead-lettered messages stay in the subscription's dead-letter queue (`activity/$deadletterqueue`) until someone reads them. Alert on `ledger.messages.dead_lettered` and on the dead-letter count, not on the logs.
