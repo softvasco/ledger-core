@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/softvasco/ledger-core/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **messaging:** one trace from the request to the consumer ([5abbbd5](https://github.com/softvasco/ledger-core/commit/5abbbd524136de9888cfa1e33c3fc4ffa9221a87))
+* outbox lag metrics and one trace through to the consumer ([f1fde23](https://github.com/softvasco/ledger-core/commit/f1fde23f476e72ecb1d60b09da994eef6e6a402e))
+* **outbox:** export how far the relay is behind ([ad9cb8a](https://github.com/softvasco/ledger-core/commit/ad9cb8a38bb99608cd812031a4d9e4e9c4b0b2be))
+
 ## [0.6.0](https://github.com/softvasco/ledger-core/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
