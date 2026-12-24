@@ -56,6 +56,7 @@ Integration events are written to `outbox_messages` in the same transaction as t
 - A failed send stops the rest of its batch, so one stream's messages never overtake each other.
 - A claim lasts 30 seconds (`Outbox:ClaimDuration`). A relay that dies mid-batch leaves its messages to the next one when the claim runs out, which is when a duplicate can happen.
 - `/health` reports degraded when the relay hasn't finished a batch for a minute or the oldest pending message is over five minutes old.
+- `outbox.messages.oldest_pending.age` shows the same wait before it gets that far. Every API instance reads the same table, so take the max across instances, not the sum. The same goes for `outbox.messages.pending`.
 
 So delivery is at least once, and in order per stream as long as the consumer handles one message per stream at a time.
 
