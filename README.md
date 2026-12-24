@@ -163,7 +163,7 @@ The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events`
 
 ![The accounts list in the back office, signed in as operator](docs/images/admin-accounts.png)
 
-The dashboard shows every resource the AppHost started, and one trace per request across the back office and the API. Opening an account page is one admin span with two API calls under it, the summary and then the history:
+The dashboard shows every resource the AppHost started, and one trace per request across the back office and the API. A request that publishes an event carries on in the same trace: the relay's send and the activity consumer's handling hang off the command that saved the message. Opening an account page is one admin span with two API calls under it, the summary and then the history:
 
 ![Aspire dashboard with SQL Server, the Service Bus emulator, Keycloak, the API and the back office running](docs/images/aspire-resources.png)
 
