@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   conventional:
+    # Dependabot always writes "Bump" with a capital
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
