@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 
 namespace LedgerCore.AppHost;
 
@@ -20,7 +21,7 @@ public static class LedgerResources
         return builder.AddKeycloak("keycloak").WithRealmImport("./keycloak");
     }
 
-    public static IResourceBuilder<ProjectResource> AddLedger(
+    public static IResourceBuilder<DotnetProjectResource> AddLedger(
         this IDistributedApplicationBuilder builder, IResourceBuilder<KeycloakResource> keycloak)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -43,7 +44,7 @@ public static class LedgerResources
         var settings = builder.AddAzureAppConfiguration("appconfig").RunAsEmulator();
 
         // the API reads ConnectionStrings:Ledger, ServiceBus and AppConfig, as without Aspire
-        return builder.AddProject<Projects.LedgerCore_Api>("api")
+        return builder.AddDotnetProject("api", "../LedgerCore.Api/LedgerCore.Api.csproj")
             .WithEnvironment("Storage__Provider", provider)
             .WithReference(database, "Ledger")
             .WaitFor(database)
@@ -58,14 +59,14 @@ public static class LedgerResources
             .WithExternalHttpEndpoints();
     }
 
-    public static IResourceBuilder<ProjectResource> AddBackOffice(
+    public static IResourceBuilder<DotnetProjectResource> AddBackOffice(
         this IDistributedApplicationBuilder builder,
-        IResourceBuilder<ProjectResource> api,
+        IResourceBuilder<DotnetProjectResource> api,
         IResourceBuilder<KeycloakResource> keycloak)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        return builder.AddProject<Projects.LedgerCore_Admin>("admin")
+        return builder.AddDotnetProject("admin", "../LedgerCore.Admin/LedgerCore.Admin.csproj")
             .WithReference(api)
             .WaitFor(api)
             .WaitFor(keycloak)
