@@ -1,6 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Dotnet;
 using System.Text.Json;
 using Aspire.Hosting.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,7 +30,8 @@ public class LedgerResourcesTests
             ["--Storage:Provider", "PostgreSql"], Token);
 
         Assert.Single(builder.Resources.OfType<PostgresDatabaseResource>(), r => r.Name == "ledger");
-        Assert.Empty(builder.Resources.OfType<SqlServerServerResource>());
+        // the Service Bus emulator brings its own SQL Server, so look for the ledger database instead
+        Assert.Empty(builder.Resources.OfType<SqlServerDatabaseResource>());
         Assert.Equal("PostgreSql", await Environment(builder, "Storage__Provider"));
     }
 
@@ -83,7 +85,7 @@ public class LedgerResourcesTests
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
 
-        var admin = builder.Resources.OfType<ProjectResource>().Single(r => r.Name == "admin");
+        var admin = builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "admin");
 
         Assert.Contains("api", admin.Annotations.OfType<WaitAnnotation>().Select(w => w.Resource.Name));
         Assert.Null(await Environment(builder, "ConnectionStrings__Ledger", "admin"));
@@ -94,7 +96,7 @@ public class LedgerResourcesTests
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LedgerCore_AppHost>(Token);
 
-        var admin = builder.Resources.OfType<ProjectResource>().Single(r => r.Name == "admin");
+        var admin = builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "admin");
 
         Assert.Contains("keycloak", admin.Annotations.OfType<WaitAnnotation>().Select(w => w.Resource.Name));
         Assert.Equal("{keycloak.bindings.http.url}/realms/ledger", await Environment(builder, "Oidc__Authority", "admin"));
@@ -157,14 +159,14 @@ public class LedgerResourcesTests
     private static JsonElement Client(JsonElement realm, string clientId) =>
         realm.GetProperty("clients").EnumerateArray().Single(c => c.GetProperty("clientId").GetString() == clientId);
 
-    private static ProjectResource Api(IDistributedApplicationTestingBuilder builder) =>
-        builder.Resources.OfType<ProjectResource>().Single(r => r.Name == "api");
+    private static DotnetProjectResource Api(IDistributedApplicationTestingBuilder builder) =>
+        builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "api");
 
     // publish mode turns references into expressions instead of resolving live endpoints
     private static async Task<string?> Environment(
         IDistributedApplicationTestingBuilder builder, string variable, string resource = "api")
     {
-        var project = builder.Resources.OfType<ProjectResource>().Single(r => r.Name == resource);
+        var project = builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == resource);
         var configuration = await ExecutionConfigurationBuilder.Create(project)
             .WithEnvironmentVariablesConfig()
             .BuildAsync(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish), NullLogger.Instance, Token);
