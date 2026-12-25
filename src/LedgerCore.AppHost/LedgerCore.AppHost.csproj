@@ -18,6 +18,13 @@
     <PackageReference Include="Aspire.Hosting.SqlServer" />
     <!-- pinning is off here, so the fixed versions need a direct reference -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" VersionOverride="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" VersionOverride="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging" VersionOverride="10.0.16" />
+    <PackageReference Include="Npgsql" VersionOverride="8.0.9" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
