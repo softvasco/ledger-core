@@ -135,6 +135,14 @@ Each arrow is one event on the transfer's own stream, saved before the next step
 
 ## Quickstart
 
+With Docker running, one command starts the API, the back office and everything they need, and prints the dashboard link:
+
+```bash
+dotnet run --project src/LedgerCore.AppHost
+```
+
+What it starts is under [Everything with .NET Aspire](#everything-with-net-aspire). To run only the API, with Keycloak as the one container:
+
 ```bash
 dotnet build
 dotnet test
@@ -159,7 +167,7 @@ Then run the requests in [LedgerCore.Api.http](src/LedgerCore.Api/LedgerCore.Api
 dotnet run --project src/LedgerCore.AppHost
 ```
 
-The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events` topic and its `audit` and `activity` subscriptions, and the API once both are up, and opens the Aspire dashboard with their logs, traces and metrics. The API gets the same `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` it reads without Aspire, so nothing in it knows about the AppHost. Add `--Storage:Provider PostgreSql` to run the event store on PostgreSQL instead. It also starts the Azure App Configuration emulator and passes it as `ConnectionStrings:AppConfig`: any key under `Ledger:` (say `Ledger:RateLimiting:PermitLimit`) overrides the API's appsettings at start-up, and the emulator starts empty, so nothing changes until you add one. Secrets work the same way from Key Vault when `ConnectionStrings:KeyVault` holds a vault URI (a secret named `Ledger--ConnectionStrings--Ledger` becomes `ConnectionStrings:Ledger`). There's no Key Vault emulator from Microsoft, so locally secrets stay in user secrets or environment variables ([ADR-0021](docs/adr/0021-settings-from-app-configuration-secrets-from-key-vault.md)). And it starts Keycloak with a local `ledger` realm and the Blazor back office (`src/LedgerCore.Admin`), which only talks to the API. Sign in at http://localhost:5175 as `viewer` or `operator` (the password is the user name); `nobody` has no role and lands on the no-access page.
+The AppHost starts SQL Server, the Service Bus emulator with the `ledger.events` topic and its `audit` and `activity` subscriptions, and the API once both are up, and prints a link to the Aspire dashboard with their logs, traces and metrics. The API gets the same `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` it reads without Aspire, so nothing in it knows about the AppHost. Add `--Storage:Provider PostgreSql` to run the event store on PostgreSQL instead. It also starts the Azure App Configuration emulator and passes it as `ConnectionStrings:AppConfig`: any key under `Ledger:` (say `Ledger:RateLimiting:PermitLimit`) overrides the API's appsettings at start-up, and the emulator starts empty, so nothing changes until you add one. Secrets work the same way from Key Vault when `ConnectionStrings:KeyVault` holds a vault URI (a secret named `Ledger--ConnectionStrings--Ledger` becomes `ConnectionStrings:Ledger`). There's no Key Vault emulator from Microsoft, so locally secrets stay in user secrets or environment variables ([ADR-0021](docs/adr/0021-settings-from-app-configuration-secrets-from-key-vault.md)). And it starts Keycloak with a local `ledger` realm and the Blazor back office (`src/LedgerCore.Admin`), which only talks to the API. Sign in at http://localhost:5175 as `viewer` or `operator` (the password is the user name); `nobody` has no role and lands on the no-access page.
 
 ![The accounts list in the back office, signed in as operator](docs/images/admin-accounts.png)
 
@@ -168,6 +176,10 @@ The dashboard shows every resource the AppHost started, and one trace per reques
 ![Aspire dashboard with SQL Server, the Service Bus emulator, Keycloak, the API and the back office running](docs/images/aspire-resources.png)
 
 ![One trace: the back office page calling GET /accounts/{id} and GET /accounts/{id}/history on the API](docs/images/aspire-trace.png)
+
+Opening an account is one trace from the request to the consumer. Most of its 0.98 seconds is the message waiting in the outbox for the relay's next poll:
+
+![One trace: POST /accounts, the OpenAccount command, the relay sending ledger.account.opened.v1 and the consumer processing it](docs/images/aspire-outbox-trace.png)
 
 ### From the images
 
