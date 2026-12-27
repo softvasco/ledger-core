@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/softvasco/ledger-core/compare/v0.7.0...v0.8.0) (2026-12-27)
+
+
+### Features
+
+* **messaging:** mark sent outbox messages ten at a time ([8972012](https://github.com/softvasco/ledger-core/commit/8972012c281055c0c95e539aedd5b78eece3c8bb))
+* **messaging:** mark sent outbox messages ten at a time ([ad6981d](https://github.com/softvasco/ledger-core/commit/ad6981daf4837102ca7fdfdac721f11319db8911))
+
 ## [0.7.0](https://github.com/softvasco/ledger-core/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
