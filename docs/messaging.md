@@ -55,6 +55,7 @@ Integration events are written to `outbox_messages` in the same transaction as t
 - After 10 failed sends (`Outbox:Retry:MaxAttempts`) the message is parked in the table and the rest go on. A parked message needs someone to look at it; nothing resends it by itself.
 - A failed send stops the rest of its batch, so one stream's messages never overtake each other.
 - A claim lasts 30 seconds (`Outbox:ClaimDuration`). A relay that dies mid-batch leaves its messages to the next one when the claim runs out, which is when a duplicate can happen.
+- Sent messages are marked ten at a time (`Outbox:MarkBatchSize`), which saves nine round trips to the database out of ten. A relay that dies then sends up to ten messages again instead of one, so a consumer without an inbox may want 1.
 - `/health` reports degraded when the relay hasn't finished a batch for a minute or the oldest pending message is over five minutes old.
 - `outbox.messages.oldest_pending.age` shows the same wait before it gets that far. Every API instance reads the same table, so take the max across instances, not the sum. The same goes for `outbox.messages.pending`.
 

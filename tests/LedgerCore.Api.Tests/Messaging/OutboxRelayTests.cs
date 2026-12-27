@@ -63,6 +63,19 @@ public class OutboxRelayTests(PostgresContainer database, ServiceBusEmulator emu
         Assert.Equal(TimeSpan.FromSeconds(1), options.Retry.FirstDelay);
     }
 
+    [Theory]
+    [InlineData(null, 10)]
+    [InlineData("1", 1)]
+    public async Task Sent_messages_are_marked_ten_at_a_time_unless_the_settings_say_otherwise(string? setting, int expected)
+    {
+        await using var api = new Api(database.ConnectionString, emulator.ConnectionString,
+            setting is null ? null : new() { ["Outbox:MarkBatchSize"] = setting });
+
+        var options = api.Services.GetRequiredService<IOptions<OutboxDispatcherOptions>>().Value;
+
+        Assert.Equal(expected, options.MarkBatchSize);
+    }
+
     [Fact]
     public async Task A_sent_message_is_deleted_once_it_is_older_than_the_retention_window()
     {

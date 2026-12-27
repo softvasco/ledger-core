@@ -19,6 +19,9 @@ internal static class MessagingSetup
     public const string ActivitySubscriptionSetting = "Messaging:ActivitySubscription";
     public const string DefaultActivitySubscription = "activity";
 
+    // a crash resends up to this many messages, and the inbox drops the copies
+    private const int DefaultMarkBatchSize = 10;
+
     /// <summary>With ConnectionStrings:ServiceBus, the topic sender, and the outbox relay and activity consumer if there is a database.</summary>
     public static IServiceCollection AddLedgerMessaging(this IServiceCollection services, IConfiguration configuration)
     {
@@ -45,7 +48,11 @@ internal static class MessagingSetup
         }
 
         services.AddServiceBusTransport(options => options.EntityName = topic);
-        services.AddOutboxDispatcher(options => configuration.GetSection(OutboxSection).Bind(options));
+        services.AddOutboxDispatcher(options =>
+        {
+            options.MarkBatchSize = DefaultMarkBatchSize;
+            configuration.GetSection(OutboxSection).Bind(options);
+        });
         services.AddOutboxBacklogMetrics(options => configuration.GetSection(OutboxBacklogSection).Bind(options));
         services.AddOutboxRetention(options => configuration.GetSection(OutboxRetentionSection).Bind(options));
 
