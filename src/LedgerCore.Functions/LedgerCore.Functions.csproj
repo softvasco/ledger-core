@@ -1,4 +1,4 @@
-<Project Sdk="Azure.Functions.Sdk/1.1.0">
+<Project Sdk="Azure.Functions.Sdk">
   <ItemGroup>
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" />
