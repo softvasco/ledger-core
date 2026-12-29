@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 using DotNet.Testcontainers;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
@@ -14,6 +15,7 @@ namespace LedgerCore.Functions.Tests.Hosting;
 public sealed class FunctionsHost : IAsyncLifetime
 {
     private const string BusAlias = "servicebus";
+    private const int HttpPort = 80;
 
     private readonly INetwork _network = new NetworkBuilder().Build();
     private readonly ServiceBusContainer _bus;
@@ -31,6 +33,10 @@ public sealed class FunctionsHost : IAsyncLifetime
 
     public PartnerEndpoint Partner { get; } = new();
 
+    public string FunctionKey { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
+    public Uri Address => new($"http://{_host!.Hostname}:{_host.GetMappedPublicPort(HttpPort)}");
+
     public string BusConnectionString => _bus.GetConnectionString();
 
     public async Task<string> LogsAsync() => _host is null ? string.Empty : (await _host.GetLogsAsync()).Stdout;
@@ -44,6 +50,8 @@ public sealed class FunctionsHost : IAsyncLifetime
         _host = new ContainerBuilder($"mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated{Environment.Version.Major}.0")
             .WithNetwork(_network)
             .WithResourceMapping(DirectoryPath.Of(BuildOutput()), DirectoryPath.Of("/home/site/wwwroot"))
+            .WithResourceMapping(Encoding.UTF8.GetBytes(HostKeys()), FilePath.Of("/azure-functions-host/Secrets/host.json"))
+            .WithPortBinding(HttpPort, assignRandomHostPort: true)
             // the image logs nothing to the console unless asked
             .WithEnvironment("AzureFunctionsJobHost__Logging__Console__IsEnabled", "true")
             .WithEnvironment("AzureWebJobsSecretStorageType", "files")
@@ -66,6 +74,13 @@ public sealed class FunctionsHost : IAsyncLifetime
         await _network.DisposeAsync();
         await Partner.DisposeAsync();
     }
+
+    private string HostKeys() => $$"""
+        {
+          "masterKey": { "name": "master", "value": "{{FunctionKey}}", "encrypted": false },
+          "functionKeys": [{ "name": "default", "value": "{{FunctionKey}}", "encrypted": false }]
+        }
+        """;
 
     // same configuration and framework as this test run
     private static string BuildOutput() =>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using Azure.Messaging.ServiceBus;
 using LedgerCore.Functions.Webhooks;
 
@@ -64,6 +65,31 @@ public class TransferWebhooksInTheHostTests(FunctionsHost host) : IClassFixture<
 
         Assert.InRange(firstTry.Elapsed, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90));
         Assert.Equal(calls[0].Body, calls[1].Body);
+    }
+
+    [Fact]
+    public async Task A_refused_webhook_can_be_replayed_once_the_partner_accepts_it()
+    {
+        host.Partner.Answer("replayed", 400);
+        await Publish("replayed", "ledger.transfer.completed.v1", Completed);
+        await Calls("replayed", 1);
+        host.Partner.Answer("replayed", 200);
+
+        using var http = new HttpClient { BaseAddress = host.Address };
+        using var anonymous = await http.PostAsync("api/webhooks/replay", null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        http.DefaultRequestHeaders.Add("x-functions-key", host.FunctionKey);
+        using var replay = await http.PostAsync("api/webhooks/replay?max=5", null, Token);
+
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(
+            """{"delivered":1,"refused":0,"unreadable":0,"receiverUnavailable":false}""",
+            await replay.Content.ReadAsStringAsync(Token));
+        Assert.Equal(2, host.Partner.CallsFor("replayed").Length);
+
+        using var tooMany = await http.PostAsync("api/webhooks/replay?max=1000", null, Token);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
     }
 
     private async Task Publish(string id, string type, string body)

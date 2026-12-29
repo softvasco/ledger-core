@@ -9,6 +9,11 @@ using OpenTelemetry.Trace;
 
 namespace LedgerCore.Api.Tests.Observability;
 
+// every API in the process has a meter with the same name, and OpenTelemetry drops the gauge for all of them when one stops
+[CollectionDefinition(nameof(OneApiAtATime), DisableParallelization = true)]
+public sealed class OneApiAtATime;
+
+[Collection(nameof(OneApiAtATime))]
 public class OutboxTelemetryTests(PostgresContainer database, ServiceBusEmulator emulator)
     : IClassFixture<PostgresContainer>, IClassFixture<ServiceBusEmulator>
 {
