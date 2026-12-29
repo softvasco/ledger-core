@@ -29,12 +29,14 @@ Leaving the message alone looks like a mistake in the code, so it has a comment.
 
 The request follows [Standard Webhooks](https://www.standardwebhooks.com): an id, a timestamp and an HMAC-SHA256 signature in the headers, so a receiver can check it with a library that exists. The id is the message id. It's the same on every try, which is what the receiver needs to drop repeats.
 
+Dead-lettered webhooks are sent again by a person, through an HTTP function with a key. It posts straight from the dead-letter queue. Putting the messages back on the topic would be simpler, but every other subscription would get the event again. Nothing replays them on a timer: a refusal needs someone to fix something first.
+
 There's no inbox on this side. The POST can't be in a transaction with one, so it would only move the gap: a crash after the partner's 200 sends the event again either way.
 
 ## Consequences
 
 - One receiver for the whole ledger, from `Webhooks:Url`. A list of partners, each with an address and a secret, needs a table and one message per partner, so that one of them being down doesn't resend to the others.
-- An outage of more than about ten minutes ends in the dead-letter queue.
+- An outage of more than about ten minutes ends in the dead-letter queue, and needs a replay.
 - While a message waits for its lock nothing marks it as failed, only a warning in the log with the delivery count.
 - A 404 from a partner in the middle of a deploy is final. I'd rather dead-letter it than call a wrong address ten times.
 - The tests run the build output in the image Azure uses, against the Service Bus emulator. One of them waits a real minute for the lock.

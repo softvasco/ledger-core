@@ -108,6 +108,20 @@ For whoever receives it:
 - Answer 2xx quickly and do the work afterwards.
 - 408, 429 and 5xx mean "try again", about once a minute and ten times in all. Any other answer is final: the event goes to `webhooks/$deadletterqueue` as `RefusedByReceiver`.
 
+### Replaying
+
+Once the partner has fixed their side, a second function sends the dead-lettered ones again. It needs a function key:
+
+```bash
+curl -X POST "https://<app>/api/webhooks/replay?max=20" -H "x-functions-key: <key>"
+```
+
+```json
+{"delivered":18,"refused":1,"unreadable":0,"receiverUnavailable":false}
+```
+
+It takes up to 20 at a time, because Azure cuts an HTTP request off at 230 seconds and each POST can take ten. Call it again until `delivered` is 0. Whatever isn't delivered stays in the queue, at the front, so twenty the partner keeps refusing hide the ones behind them. It stops early if the partner is still down. The `webhook-id` doesn't change, so a partner that did handle the first copy can drop this one.
+
 ## Clean-up
 
 Both tables would grow forever, so the API runs outbox-kit's retention services next to the relay and the consumer. Each wakes up hourly and deletes in batches of 1000.
