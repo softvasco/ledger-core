@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/softvasco/ledger-core/compare/v0.8.0...v0.9.0) (2026-12-29)
+
+
+### Features
+
+* **functions:** replay dead-lettered webhooks on request ([c428474](https://github.com/softvasco/ledger-core/commit/c4284749829280f49bae4461ddb97f21eb7828dd))
+* **functions:** replay dead-lettered webhooks on request ([80981b0](https://github.com/softvasco/ledger-core/commit/80981b05f4196f635d731de8dd86604680ecd5b5))
+* **functions:** send webhooks for finished transfers ([c47f7e6](https://github.com/softvasco/ledger-core/commit/c47f7e6e65ba3378f3f5ad0fb016a3d2d0a3c471))
+* **functions:** send webhooks for finished transfers ([9cdab81](https://github.com/softvasco/ledger-core/commit/9cdab81b8d480e575517bd4e83116b9b9af37fe1))
+* **functions:** sign and post transfer events to a webhook ([9401600](https://github.com/softvasco/ledger-core/commit/9401600a8eae7c4d4be24713c71e7c5853968f51))
+
 ## [0.8.0](https://github.com/softvasco/ledger-core/compare/v0.7.0...v0.8.0) (2026-12-27)
 
 
