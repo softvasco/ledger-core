@@ -26,7 +26,6 @@
     <PackageVersion Include="FsCheck.Xunit.v3" Version="3.6.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
     <!-- pinned past CVE-2026-128145 and CVE-2026-136568 until SqlClient, Aspire and bunit catch up -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(DotNetPackagesVersion)" />

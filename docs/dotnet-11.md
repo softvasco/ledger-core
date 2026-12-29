@@ -13,7 +13,7 @@ Locally you also need the 11.0 SDK and `global.json` pointing at it, which is wh
 
 ## What broke
 
-Three things on the move from 10.0.15 to 11.0.0. All 418 tests pass on both after the fixes.
+Three things on the move from 10.0.15 to 11.0.0, and all 418 tests of the time passed on both after the fixes. A fourth came with the Functions app.
 
 ### double to decimal keeps every digit
 
@@ -30,6 +30,10 @@ The ledger itself never converts from double: amounts arrive as JSON numbers tha
 ### Extensions abstractions ship with the runtime
 
 `Microsoft.NETCore.App` 11.0 includes `Microsoft.Extensions.DependencyInjection.Abstractions`, `Logging.Abstractions`, `Diagnostics.Abstractions`, `Options`, `Primitives` and a few more; 10.0 has none of them. NuGet prunes those package references and, with warnings as errors, fails on NU1510. `LedgerCore.Application` references the three it uses only when building for .NET 10.
+
+### The old Functions SDK stops at .NET 10
+
+`LedgerCore.Functions` started on `Microsoft.Azure.Functions.Worker.Sdk`, which refuses to build for .NET 11 and points to `Azure.Functions.Sdk`. Only the project file changed. The new SDK prepares the host's extensions in a hook after restore, and restoring a solution skips that hook, so `Directory.Solution.targets` calls it.
 
 ## What didn't
 

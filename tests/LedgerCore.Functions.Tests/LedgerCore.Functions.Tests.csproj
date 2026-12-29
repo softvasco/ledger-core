@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LedgerCore.Functions\LedgerCore.Functions.csproj" />
   </ItemGroup>
+  <!-- same as Directory.Solution.targets, for a build of this project on its own -->
+  <Target Name="RestoreFunctionsExtensions" AfterTargets="Restore">
+    <MSBuild Projects="../../src/LedgerCore.Functions/LedgerCore.Functions.csproj" Targets="GenerateFunctionsExtensionProject" />
+  </Target>
 </Project>
