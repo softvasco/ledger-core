@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -24,6 +25,10 @@ internal static class WebhookSetup
             })
             // a redirect would send the payload somewhere nobody configured
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+        // the section the trigger reads, so a connection string and a managed identity both work here too
+        services.AddAzureClients(clients => clients.AddServiceBusClient(configuration.GetSection("ServiceBus")));
+        services.AddTransient<DeadLetterReplay>();
         return services;
     }
 }
