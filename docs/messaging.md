@@ -1,6 +1,6 @@
 # Messaging
 
-The ledger tells other services about accounts and transfers through one Service Bus topic. This page is for someone writing a consumer: what goes out, where, and what happens when sending or handling fails. The reasoning is in [ADR 22](adr/0022-outbox-and-at-least-once-delivery.md) (sending) and [ADR 23](adr/0023-an-inbox-for-the-activity-consumer.md) (receiving).
+The ledger tells other services about accounts and transfers through one Service Bus topic. This page is for someone writing a consumer: what goes out, where, and what happens when sending or handling fails. The reasoning is in [ADR 22](adr/0022-outbox-and-at-least-once-delivery.md) (sending) and [ADR 23](adr/0023-an-inbox-for-the-activity-consumer.md) (receiving). [ADR 24](adr/0024-transfer-webhooks-in-an-azure-function.md) covers the webhooks.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,9 @@ flowchart LR
     topic --> activity[activity subscription]
     activity --> consumer[ActivityConsumer]
     consumer --> inbox[(inbox_messages + account_activity)]
+    topic -->|transfers only| webhooks[webhooks subscription]
+    webhooks --> function[TransferWebhooks function]
+    function --> partner[Partner's endpoint]
 ```
 
 ## Topic and subscriptions
@@ -21,8 +24,9 @@ There's one topic, `ledger.events` (`Messaging:Topic` changes it). Everything th
 |---|---|---|
 | `audit` | nobody in this repo | Left for you to read with Service Bus Explorer or a script, to see what the ledger sends. |
 | `activity` | `ActivityConsumer` in the API | Builds the per-account activity feed. `Messaging:ActivitySubscription` renames it. |
+| `webhooks` | `TransferWebhooks` in `LedgerCore.Functions` | Two rules let only `ledger.transfer.completed.v1` and `ledger.transfer.failed.v1` in. A new version needs a rule of its own. |
 
-Both are created by the AppHost and by [deploy/servicebus/config.json](../deploy/servicebus/config.json) for docker compose. A new consumer gets its own subscription: two consumers sharing one would split the messages between them, not each get a copy.
+All three are created by the AppHost and by [deploy/servicebus/config.json](../deploy/servicebus/config.json) for docker compose. A new consumer gets its own subscription: two consumers sharing one would split the messages between them, not each get a copy.
 
 ## Message types
 
@@ -63,7 +67,7 @@ So delivery is at least once, and in order per stream as long as the consumer ha
 
 ## Receiving: retries and dead letters
 
-Both subscriptions use the same Service Bus settings: a lock of one minute and a `MaxDeliveryCount` of 10. Messages live for an hour in the emulator config; set something longer in a real namespace.
+The subscriptions use the same Service Bus settings: a lock of one minute and a `MaxDeliveryCount` of 10. Messages live for an hour in the emulator config; set something longer in a real namespace.
 
 `ActivityConsumer` is the pattern to copy:
 
@@ -75,6 +79,34 @@ Both subscriptions use the same Service Bus settings: a lock of one minute and a
 - A type it doesn't know is completed and ignored, so publishing a new type never breaks it.
 
 Dead-lettered messages stay in the subscription's dead-letter queue (`activity/$deadletterqueue`) until someone reads them. Alert on `ledger.messages.dead_lettered` and on the dead-letter count, not on the logs.
+
+## Webhooks
+
+`LedgerCore.Functions` is an Azure Functions app (isolated worker) that posts each finished transfer to one address:
+
+```http
+POST /hooks
+Content-Type: application/json
+webhook-id: 019b0000-0000-7000-8000-000000000001
+webhook-timestamp: 1798567205
+webhook-signature: v1,<base64 HMAC-SHA256>
+
+{"type":"ledger.transfer.failed.v1","timestamp":"2026-12-29T18:00:00+00:00","data":{"transferId":"...","reason":"account.frozen","occurredAt":"2026-12-29T18:00:00+00:00"}}
+```
+
+| Setting | Meaning |
+|---|---|
+| `ServiceBus` | Connection to the namespace. |
+| `Webhooks:Url` | Where to post. |
+| `Webhooks:Secret` | At least 24 random bytes in base64, with or without `whsec_` in front. Keep it in Key Vault. |
+| `Webhooks:Timeout` | How long to wait for an answer, 10 seconds by default. Keep it under the one minute lock. |
+
+For whoever receives it:
+
+- Check the signature before reading the body. It's the [Standard Webhooks](https://www.standardwebhooks.com) one, over `id.timestamp.body`, and there are libraries for most languages.
+- Drop a `webhook-id` you've already handled. The same event can come twice, with the same id.
+- Answer 2xx quickly and do the work afterwards.
+- 408, 429 and 5xx mean "try again", about once a minute and ten times in all. Any other answer is final: the event goes to `webhooks/$deadletterqueue` as `RefusedByReceiver`.
 
 ## Clean-up
 
@@ -89,4 +121,6 @@ A sent row that something else has locked is left for the next run, on both data
 
 ## Running it locally
 
-The AppHost starts the Service Bus emulator with the topic and both subscriptions. Without Aspire, `docker compose up` does the same from `deploy/servicebus/config.json`. The API only starts the relay and the consumer when both `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` are set; with only the bus it can send nothing, because there's no outbox table in memory.
+The AppHost starts the Service Bus emulator with the topic and its subscriptions. Without Aspire, `docker compose up` does the same from `deploy/servicebus/config.json`. The API only starts the relay and the consumer when both `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` are set; with only the bus it can send nothing, because there's no outbox table in memory.
+
+The function isn't part of the AppHost, because Aspire needs the Azure Functions Core Tools to start one and the rest of the ledger only needs Docker. `TransferWebhooksInTheHostTests` runs it in the Azure Functions image next to the emulator, and `FunctionsHost` has the settings to do the same by hand.

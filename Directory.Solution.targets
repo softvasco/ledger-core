@@ -1,0 +1,6 @@
+<Project>
+  <!-- restoring a solution skips the Functions SDK's own restore hook, and the build then stops with AZFW0108 -->
+  <Target Name="RestoreFunctionsExtensions" AfterTargets="Restore">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)src/LedgerCore.Functions/LedgerCore.Functions.csproj" Targets="GenerateFunctionsExtensionProject" />
+  </Target>
+</Project>
