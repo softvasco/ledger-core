@@ -76,8 +76,12 @@ public class LedgerResourcesTests
         var topic = Assert.Single(builder.Resources.OfType<AzureServiceBusTopicResource>());
         Assert.Equal("ledger.events", topic.TopicName);
         Assert.Equal(
-            ["activity", "audit"],
+            ["activity", "audit", "webhooks"],
             builder.Resources.OfType<AzureServiceBusSubscriptionResource>().Select(s => s.SubscriptionName).Order());
+        Assert.Equal(
+            ["ledger.transfer.completed.v1", "ledger.transfer.failed.v1"],
+            builder.Resources.OfType<AzureServiceBusSubscriptionResource>()
+                .Single(s => s.SubscriptionName == "webhooks").Rules.Select(r => r.CorrelationFilter.Subject));
     }
 
     [Fact]

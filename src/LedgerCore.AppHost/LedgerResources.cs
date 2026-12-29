@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Dotnet;
 
 namespace LedgerCore.AppHost;
@@ -39,6 +40,11 @@ public static class LedgerResources
         var events = bus.AddServiceBusTopic("ledger-events", "ledger.events");
         events.AddServiceBusSubscription("audit");
         events.AddServiceBusSubscription("activity");
+        events.AddServiceBusSubscription("webhooks").WithProperties(subscription =>
+        {
+            subscription.Rules.Add(TypeRule("completed", "ledger.transfer.completed.v1"));
+            subscription.Rules.Add(TypeRule("failed", "ledger.transfer.failed.v1"));
+        });
 
         // empty locally, so the API runs on its appsettings until a key is added in the emulator
         var settings = builder.AddAzureAppConfiguration("appconfig").RunAsEmulator();
@@ -75,6 +81,9 @@ public static class LedgerResources
             .WithEnvironment("Oidc__RequireHttpsMetadata", "false")
             .WithExternalHttpEndpoints();
     }
+
+    private static AzureServiceBusRule TypeRule(string name, string type) =>
+        new(name) { CorrelationFilter = new AzureServiceBusCorrelationFilter { Subject = type } };
 
     private static ReferenceExpression RealmUrl(IResourceBuilder<KeycloakResource> keycloak) =>
         ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{Realm}");
