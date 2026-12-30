@@ -32,7 +32,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        project: [LedgerCore.Api, LedgerCore.Admin]
+        project: [LedgerCore.Api, LedgerCore.Admin, LedgerCore.Functions]
     steps:
       - uses: actions/checkout@v7
         with:

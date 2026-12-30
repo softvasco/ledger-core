@@ -11,7 +11,10 @@ using Testcontainers.ServiceBus;
 
 namespace LedgerCore.Functions.Tests.Hosting;
 
-/// <summary>The build output in the image Azure runs it on, reading from the Service Bus emulator.</summary>
+/// <summary>
+/// The build output in the image Azure runs it on, reading from the Service Bus emulator. Set FUNCTIONS_IMAGE to run a
+/// published image instead.
+/// </summary>
 public sealed class FunctionsHost : IAsyncLifetime
 {
     private const string BusAlias = "servicebus";
@@ -47,9 +50,8 @@ public sealed class FunctionsHost : IAsyncLifetime
         await TestcontainersSettings.ExposeHostPortsAsync(Partner.Port);
         await _bus.StartAsync();
 
-        _host = new ContainerBuilder($"mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated{Environment.Version.Major}.0")
+        _host = App()
             .WithNetwork(_network)
-            .WithResourceMapping(DirectoryPath.Of(BuildOutput()), DirectoryPath.Of("/home/site/wwwroot"))
             .WithResourceMapping(Encoding.UTF8.GetBytes(HostKeys()), FilePath.Of("/azure-functions-host/Secrets/host.json"))
             .WithPortBinding(HttpPort, assignRandomHostPort: true)
             // the image logs nothing to the console unless asked
@@ -74,6 +76,12 @@ public sealed class FunctionsHost : IAsyncLifetime
         await _network.DisposeAsync();
         await Partner.DisposeAsync();
     }
+
+    private static ContainerBuilder App() =>
+        Environment.GetEnvironmentVariable("FUNCTIONS_IMAGE") is { Length: > 0 } published
+            ? new ContainerBuilder(published)
+            : new ContainerBuilder($"mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated{Environment.Version.Major}.0")
+                .WithResourceMapping(DirectoryPath.Of(BuildOutput()), DirectoryPath.Of("/home/site/wwwroot"));
 
     private string HostKeys() => $$"""
         {
