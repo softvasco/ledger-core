@@ -184,12 +184,14 @@ Opening an account is one trace from the request to the consumer. Most of its 0.
 
 ### From the images
 
-Each release publishes the API and the back office to GHCR, tagged with the version and `latest`. They run on the chiseled `aspnet` base image as a non-root user and listen on 8080. The API refuses to start without `Auth__Authority` and `Auth__Audience`:
+Each release publishes the API and the back office to GHCR, tagged with the version and `latest`. These two run on the chiseled `aspnet` base image as a non-root user and listen on 8080. The API refuses to start without `Auth__Authority` and `Auth__Audience`:
 
 ```bash
 docker run -p 5080:8080 -e Auth__Authority=https://id.example.com/realms/ledger -e Auth__Audience=ledger-api \
   ghcr.io/softvasco/ledger-core-api:latest
 ```
+
+The webhook function has an image too, `ledger-core-functions`, on the Azure Functions host. [docs/messaging.md](docs/messaging.md#running-it-locally) shows how to run it.
 
 ### With Docker Compose
 
