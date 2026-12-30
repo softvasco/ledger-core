@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/softvasco/ledger-core/compare/v0.9.0...v0.10.0) (2026-12-30)
+
+
+### Features
+
+* **functions:** publish a container image with each release ([cf99ac5](https://github.com/softvasco/ledger-core/commit/cf99ac51f2e34d7015ea07d477dfeaeb190e7ce4))
+* **functions:** publish a container image with each release ([4b341d2](https://github.com/softvasco/ledger-core/commit/4b341d203714a6f5d8e82d9c2911c3a76368c8aa))
+
 ## [0.9.0](https://github.com/softvasco/ledger-core/compare/v0.8.0...v0.9.0) (2026-12-29)
 
 
