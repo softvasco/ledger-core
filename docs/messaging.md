@@ -137,4 +137,17 @@ A sent row that something else has locked is left for the next run, on both data
 
 The AppHost starts the Service Bus emulator with the topic and its subscriptions. Without Aspire, `docker compose up` does the same from `deploy/servicebus/config.json`. The API only starts the relay and the consumer when both `ConnectionStrings:Ledger` and `ConnectionStrings:ServiceBus` are set; with only the bus it can send nothing, because there's no outbox table in memory.
 
-The function isn't part of the AppHost, because Aspire needs the Azure Functions Core Tools to start one and the rest of the ledger only needs Docker. `TransferWebhooksInTheHostTests` runs it in the Azure Functions image next to the emulator, and `FunctionsHost` has the settings to do the same by hand.
+The function isn't part of the AppHost, because Aspire needs the Azure Functions Core Tools to start one and the rest of the ledger only needs Docker. Each release publishes it as an image, with the function already in the Azure Functions host. Against the emulator from `docker compose up`:
+
+```bash
+docker run --rm -p 7071:80 --add-host host.docker.internal:host-gateway \
+  -e ServiceBus='Endpoint=sb://host.docker.internal;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;' \
+  -e Webhooks__Url=http://host.docker.internal:9000/hooks \
+  -e Webhooks__Secret="whsec_$(openssl rand -base64 32)" \
+  -e AzureWebJobsSecretStorageType=files \
+  ghcr.io/softvasco/ledger-core-functions:latest
+```
+
+`Webhooks__Url` is whatever should receive the POST. The replay needs a function key, and a new container has none: mount a `host.json` with one at `/azure-functions-host/Secrets`, as `FunctionsHost` does.
+
+`TransferWebhooksInTheHostTests` runs the build output in the same host next to the emulator. Set `FUNCTIONS_IMAGE` to run the tests against an image, which is what CI does with the one it builds.

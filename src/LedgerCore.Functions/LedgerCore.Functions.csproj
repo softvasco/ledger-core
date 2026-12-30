@@ -1,4 +1,11 @@
 <Project Sdk="Azure.Functions.Sdk">
+  <PropertyGroup>
+    <!-- the Functions SDK picks the base image: the host Azure runs, with the app in wwwroot -->
+    <ContainerRepository>softvasco/ledger-core-functions</ContainerRepository>
+  </PropertyGroup>
+  <ItemGroup>
+    <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/softvasco/ledger-core" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" />

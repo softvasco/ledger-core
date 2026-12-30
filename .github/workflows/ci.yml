@@ -46,6 +46,19 @@ jobs:
           path: coverage/report
           if-no-files-found: ignore
 
+  # the build job tests the function's build output; this runs the image a release would publish
+  functions-image:
+    runs-on: ubuntu-latest
+    env:
+      FUNCTIONS_IMAGE: softvasco/ledger-core-functions:ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/LedgerCore.Functions -c Release -t:PublishContainer -p:ContainerImageTags=ci
+      - run: dotnet test --project tests/LedgerCore.Functions.Tests -c Release -- --filter-class "*InTheHostTests"
+
   # main stays on .NET 10 LTS; this catches what breaks on the next release before we move
   dotnet-11:
     runs-on: ubuntu-latest
