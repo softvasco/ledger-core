@@ -1,3 +1,4 @@
+using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using LedgerCore.Api.Storage;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -22,7 +23,7 @@ internal static class MessagingSetup
     // a crash resends up to this many messages, and the inbox drops the copies
     private const int DefaultMarkBatchSize = 10;
 
-    /// <summary>With ConnectionStrings:ServiceBus, the topic sender, and the outbox relay and activity consumer if there is a database.</summary>
+    /// <summary>With ConnectionStrings:ServiceBus (a connection string or a namespace), the topic sender, and the outbox relay and activity consumer if there is a database.</summary>
     public static IServiceCollection AddLedgerMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName);
@@ -38,7 +39,7 @@ internal static class MessagingSetup
         }
 
         // the client owns the AMQP connection, so one per process and every sender shares it
-        services.AddSingleton(_ => new ServiceBusClient(connectionString));
+        services.AddSingleton(_ => CreateClient(connectionString));
         services.AddSingleton(sp => sp.GetRequiredService<ServiceBusClient>().CreateSender(topic));
 
         // in memory there is no outbox table to read from
@@ -68,4 +69,10 @@ internal static class MessagingSetup
             .AddOutboxBacklog(failureStatus: HealthStatus.Degraded);
         return services;
     }
+
+    // a bare namespace has no key in it, so the app signs in as itself
+    private static ServiceBusClient CreateClient(string connectionString) =>
+        connectionString.Contains("Endpoint=", StringComparison.OrdinalIgnoreCase)
+            ? new ServiceBusClient(connectionString)
+            : new ServiceBusClient(connectionString, new DefaultAzureCredential());
 }

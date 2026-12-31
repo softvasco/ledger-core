@@ -53,6 +53,16 @@ public class MessagingSetupTests(ServiceBusEmulator emulator) : IClassFixture<Se
         await receiver.CompleteMessageAsync(received, Token);
     }
 
+    [Fact]
+    public async Task A_namespace_without_a_key_is_enough()
+    {
+        await using var api = new Api("ledger.servicebus.windows.net");
+
+        var client = api.Services.GetRequiredService<ServiceBusClient>();
+
+        Assert.Equal("ledger.servicebus.windows.net", client.FullyQualifiedNamespace);
+    }
+
     private sealed class Api(string? connectionString) : LedgerApi
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
