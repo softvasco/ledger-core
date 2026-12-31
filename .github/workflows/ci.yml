@@ -74,6 +74,20 @@ jobs:
       - run: dotnet build --no-restore -c Release -warnaserror -p:DotNetVersion=11
       - run: dotnet test --no-build -c Release -p:DotNetVersion=11
 
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: build and lint
+        run: |
+          az bicep install
+          for template in platform apps; do
+            az bicep build --file deploy/azure/$template.bicep --stdout 2>&1 >/dev/null | tee -a bicep.log
+            test "${PIPESTATUS[0]}" -eq 0
+          done
+          # a misspelled property is only a warning, and Azure would ignore it
+          ! grep -E "Warning|Error" bicep.log
+
   gitleaks:
     runs-on: ubuntu-latest
     steps:

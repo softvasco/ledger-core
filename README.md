@@ -193,6 +193,10 @@ docker run -p 5080:8080 -e Auth__Authority=https://id.example.com/realms/ledger 
 
 The webhook function has an image too, `ledger-core-functions`, on the Azure Functions host. [docs/messaging.md](docs/messaging.md#running-it-locally) shows how to run it.
 
+### On Azure
+
+`deploy/azure` has Bicep for Azure Container Apps, with managed identities instead of passwords. It builds and lints in CI but has never been deployed, since there is no subscription behind this repo. The steps are in [docs/deploying.md](docs/deploying.md).
+
 ### With Docker Compose
 
 `compose.yaml` has SQL Server, PostgreSQL and the Azure Service Bus emulator, with local-only passwords. Start only what you need.
