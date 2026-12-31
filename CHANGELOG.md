@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/softvasco/ledger-core/compare/v0.10.0...v0.11.0) (2026-12-31)
+
+
+### Features
+
+* **api:** accept a Service Bus namespace without a key ([f076a63](https://github.com/softvasco/ledger-core/commit/f076a63ca960bca8a1e0f252c41b7bd36b455e5d))
+* **deploy:** Bicep for Azure Container Apps ([eaf3839](https://github.com/softvasco/ledger-core/commit/eaf3839a618e97ae5d1a86ff05604255c9333728))
+* **deploy:** run on Azure Container Apps with managed identities ([2040bdc](https://github.com/softvasco/ledger-core/commit/2040bdc6f3c3307b9b4ed67ea57c0a8c1d74181b))
+
+
+### Bug Fixes
+
+* **storage:** bring back Entra sign-in for SQL Server ([516e8a6](https://github.com/softvasco/ledger-core/commit/516e8a6d3f489c8d751b51cd77bd33658bd7ae1b))
+
 ## [0.10.0](https://github.com/softvasco/ledger-core/compare/v0.9.0...v0.10.0) (2026-12-30)
 
 
