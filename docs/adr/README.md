@@ -26,3 +26,4 @@
 | [0022](0022-outbox-and-at-least-once-delivery.md) | An outbox in the append, delivered at least once | Accepted |
 | [0023](0023-an-inbox-for-the-activity-consumer.md) | An inbox for the activity consumer | Accepted |
 | [0024](0024-transfer-webhooks-in-an-azure-function.md) | Transfer webhooks in an Azure Function | Accepted |
+| [0025](0025-container-apps-from-bicep.md) | Container Apps, from Bicep | Accepted |
