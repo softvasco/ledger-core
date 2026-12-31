@@ -31,6 +31,7 @@
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(DotNetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(DotNetPackagesVersion)" />
