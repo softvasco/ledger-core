@@ -27,6 +27,6 @@ EF Core earns its place on the query side, which is next: statements with paging
 ## Consequences
 
 - One transaction per event. A full rebuild of a large store will be slow; batching several events into one `SaveChanges` is a change inside the projection, measured in the performance pass.
-- Only one runner may apply events at a time. The runner's lock covers one process; two API instances on the same database would both apply the same events, and the second insert of a statement line would fail on the primary key. Running more than one instance needs a database lock around the pass first.
+- Only one runner may apply events at a time. The runner's lock covers one process; two API instances on the same database would both apply the same events, and the second insert of a statement line would fail on the primary key. [ADR 26](0026-a-database-lock-around-the-sql-server-read-model.md) adds the database lock that more than one instance needs.
 - The PostgreSQL and in-memory setups still use the in-memory summaries, so on PostgreSQL every restart replays all events. A PostgreSQL version of this read model is the same code with a different provider.
 - EF Core 10 depends on Microsoft.Data.SqlClient 6.1; central package pinning lifts it to 7.1.1, which the tests run against.

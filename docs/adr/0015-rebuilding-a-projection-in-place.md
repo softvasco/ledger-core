@@ -25,4 +25,4 @@ I first planned this as a console command. It wouldn't work for two of the three
 - The catch-up pass waits on the lock during a rebuild, so new events reach the read model only when the rebuild ends. The rebuild reads to the end of the store, so it picks up most of them itself.
 - If a rebuild fails, the checkpoint stays on the last event it applied and the next catch-up pass carries on from there. The status says `failed` with the error message.
 - The status lives in memory, so a restart forgets it. The rows are what matter, and they are in the read model.
-- With more than one API instance, each has its own lock. A rebuild on SQL Server should then run with one instance up, until there is a lock in the database.
+- With more than one API instance, each has its own lock. On SQL Server the rebuild also waits for the lock in the database, from [ADR 26](0026-a-database-lock-around-the-sql-server-read-model.md).
