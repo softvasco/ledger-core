@@ -10,6 +10,7 @@ using LedgerCore.Infrastructure.Projections;
 using LedgerCore.Infrastructure.ReadModels;
 using LedgerCore.Infrastructure.Tests.EventStore;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace LedgerCore.Infrastructure.Tests.ReadModels;
 
@@ -107,6 +108,28 @@ public class SqlServerAccountReadModelTests(SqlServerFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task A_writer_that_fell_behind_cannot_move_the_checkpoint_back()
+    {
+        var readModel = await NewReadModel();
+        await Apply(readModel, Opened(), Deposited(100m));
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(Token);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(Token);
+        await Execute("update dbo.account_balances set version = version", connection, transaction);
+
+        // it reads the checkpoint at 2, then waits for the balance row
+        var frozen = new RecordedEvent(StreamId.For("account", _account.Value), 3, 3, new AccountFrozen(_account, FreezeReason.CourtOrder, Monday));
+        var behind = readModel.ApplyAsync(frozen, Token);
+        await WaitUntilBlockedBy(connection.ServerProcessId);
+        await Execute("update dbo.projection_checkpoints set position = 5", connection, transaction);
+        await transaction.CommitAsync(Token);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => behind);
+        Assert.Equal(5, await readModel.GetCheckpointAsync(Token));
+        Assert.Equal(AccountStatus.Open, (await readModel.GetAsync(_account, Token))!.Status);
+    }
+
+    [Fact]
     public async Task Forgetting_drops_the_iban_and_keeps_the_balance()
     {
         var readModel = await NewReadModel();
@@ -159,6 +182,27 @@ public class SqlServerAccountReadModelTests(SqlServerFixture fixture) : IClassFi
         }
 
         return lines;
+    }
+
+    private static async Task Execute(string sql, SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand(sql, connection, transaction);
+        await command.ExecuteNonQueryAsync(Token);
+    }
+
+    private async Task WaitUntilBlockedBy(int session)
+    {
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new SqlCommand(
+            "select count(*) from sys.dm_exec_requests where blocking_session_id = @session", connection);
+        command.Parameters.AddWithValue("@session", session);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while ((int)(await command.ExecuteScalarAsync(timeout.Token))! == 0)
+        {
+            await Task.Delay(20, timeout.Token);
+        }
     }
 
     private async Task<SqlServerAccountReadModel> NewReadModel()

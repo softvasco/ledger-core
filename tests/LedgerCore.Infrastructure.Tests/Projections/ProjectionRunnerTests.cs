@@ -180,6 +180,57 @@ public sealed class ProjectionRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_projection_another_instance_is_writing_is_left_for_the_next_pass()
+    {
+        await Append("a", 1, 2);
+        using var shared = new SharedNumbers("shared");
+        var own = new Numbers("own");
+        using var runner = Runner(shared, own);
+
+        await using (await shared.LockAsync(Token))
+        {
+            Assert.Equal(2, await runner.CatchUpAsync(Token));
+            Assert.Empty(shared.Seen);
+            Assert.Equal([1, 2], own.Seen);
+        }
+
+        Assert.Equal(2, await runner.CatchUpAsync(Token));
+        Assert.Equal([1, 2], shared.Seen);
+    }
+
+    [Fact]
+    public async Task A_rebuild_waits_for_the_instance_that_is_writing()
+    {
+        await Append("a", 1, 2);
+        using var shared = new SharedNumbers("shared");
+        using var runner = Runner(shared);
+        Task<int> rebuild;
+
+        await using (await shared.LockAsync(Token))
+        {
+            rebuild = runner.RebuildAsync("shared", cancellationToken: Token);
+            Assert.False(rebuild.IsCompleted);
+            Assert.Equal(0, shared.Resets);
+        }
+
+        Assert.Equal(2, await rebuild);
+        Assert.Equal(1, shared.Resets);
+    }
+
+    [Fact]
+    public async Task A_failing_event_lets_go_of_the_shared_projection()
+    {
+        await Append("a", 1);
+        using var shared = new SharedNumbers("shared") { FailOn = 1 };
+        using var runner = Runner(shared);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.CatchUpAsync(Token));
+
+        await using var held = await shared.TryLockAsync(Token);
+        Assert.NotNull(held);
+    }
+
+    [Fact]
     public async Task Rebuilding_an_unknown_projection_names_it_in_the_error()
     {
         using var runner = Runner(new Numbers("numbers"));
@@ -256,7 +307,32 @@ public sealed class ProjectionRunnerTests : IDisposable
         return id;
     }
 
-    private sealed class Numbers(string name) : IRebuildableProjection
+    private sealed class SharedNumbers(string name) : Numbers(name), ISharedProjection, IDisposable
+    {
+        private readonly SemaphoreSlim _lock = new(1, 1);
+
+        public async Task<IAsyncDisposable?> TryLockAsync(CancellationToken cancellationToken = default) =>
+            await _lock.WaitAsync(0, cancellationToken) ? new Held(_lock) : null;
+
+        public async Task<IAsyncDisposable> LockAsync(CancellationToken cancellationToken = default)
+        {
+            await _lock.WaitAsync(cancellationToken);
+            return new Held(_lock);
+        }
+
+        public void Dispose() => _lock.Dispose();
+
+        private sealed class Held(SemaphoreSlim taken) : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync()
+            {
+                taken.Release();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    private class Numbers(string name) : IRebuildableProjection
     {
         public string Name => name;
 

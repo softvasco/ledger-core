@@ -12,6 +12,7 @@ namespace LedgerCore.Infrastructure.ReadModels;
 /// <summary>Balances and statement lines in SQL Server, with the checkpoint beside them.</summary>
 public sealed class SqlServerAccountReadModel :
     ICheckpointedProjection,
+    ISharedProjection,
     IRebuildableProjection,
     IAccountSummaries,
     IAccountStatements,
@@ -45,14 +46,18 @@ public sealed class SqlServerAccountReadModel :
                 .Take(take));
 
     private readonly DbContextOptions<ReadModelContext> _options;
+    private readonly string _connectionString;
 
     public SqlServerAccountReadModel(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        _connectionString = connectionString;
         _options = new DbContextOptionsBuilder<ReadModelContext>().UseSqlServer(connectionString).Options;
     }
 
     public string Name => "sqlserver-account-balances";
+
+    private string LockName => $"projection:{Name}";
 
     public async Task CreateSchemaAsync(CancellationToken cancellationToken = default)
     {
@@ -64,6 +69,12 @@ public sealed class SqlServerAccountReadModel :
         await using var db = new ReadModelContext(_options);
         await db.Database.ExecuteSqlRawAsync(schema, cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<IAsyncDisposable?> TryLockAsync(CancellationToken cancellationToken = default) =>
+        await SqlServerSessionLock.TryTakeAsync(_connectionString, LockName, cancellationToken).ConfigureAwait(false);
+
+    public async Task<IAsyncDisposable> LockAsync(CancellationToken cancellationToken = default) =>
+        await SqlServerSessionLock.TakeAsync(_connectionString, LockName, cancellationToken).ConfigureAwait(false);
 
     public async Task<long> GetCheckpointAsync(CancellationToken cancellationToken = default)
     {

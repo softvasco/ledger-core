@@ -41,13 +41,23 @@ public sealed class ProjectionRunner : IDisposable
     /// <summary>Brings every projection up to the end of the store and returns how many events they applied.</summary>
     public async Task<int> CatchUpAsync(CancellationToken cancellationToken = default)
     {
-        // one pass at a time, or two passes could apply the same events and race on the checkpoint
+        // one pass at a time in this process; a shared projection has its own lock for the other instances
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var applied = 0;
             foreach (var projection in _projections)
             {
+                var shared = projection as ISharedProjection;
+                await using var held = shared is null
+                    ? null
+                    : await shared.TryLockAsync(cancellationToken).ConfigureAwait(false);
+                if (shared is not null && held is null)
+                {
+                    // the instance that has it is doing this work already
+                    continue;
+                }
+
                 applied += await CatchUpAsync(projection, null, measureLag: true, cancellationToken).ConfigureAwait(false);
             }
 
@@ -80,6 +90,9 @@ public sealed class ProjectionRunner : IDisposable
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await using var held = target is ISharedProjection shared
+                ? await shared.LockAsync(cancellationToken).ConfigureAwait(false)
+                : null;
             await rebuildable.ResetAsync(cancellationToken).ConfigureAwait(false);
             if (target is not ICheckpointedProjection)
             {

@@ -94,8 +94,8 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           ]
         }
       ]
-      // never zero: the outbox relay runs in here. Never two: the SQL Server read model takes one writer (ADR 13)
-      scale: { minReplicas: 1, maxReplicas: 1 }
+      // never zero: the outbox relay runs in here
+      scale: { minReplicas: 1, maxReplicas: 2 }
     }
   }
 }
