@@ -42,7 +42,8 @@ internal sealed class ReadModelContext(DbContextOptions<ReadModelContext> option
             checkpoint.ToTable("projection_checkpoints");
             checkpoint.HasKey(c => c.Projection);
             checkpoint.Property(c => c.Projection).HasColumnName("projection").HasMaxLength(100);
-            checkpoint.Property(c => c.Position).HasColumnName("position");
+            // a second writer that read an older position fails instead of moving it back
+            checkpoint.Property(c => c.Position).HasColumnName("position").IsConcurrencyToken();
         });
     }
 }
