@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/softvasco/ledger-core/compare/v0.11.0...v0.12.0) (2027-01-01)
+
+
+### Features
+
+* **projections:** run more than one API instance on SQL Server ([0f39e5f](https://github.com/softvasco/ledger-core/commit/0f39e5f6b23c37d76b5a44aa3081ecef320ac507))
+* **projections:** skip a projection another instance is writing ([dfa8a4f](https://github.com/softvasco/ledger-core/commit/dfa8a4f92e0bc0e19366c5fdebf3fbe87c982062))
+* **read-models:** lock the SQL Server read model per instance ([50e2212](https://github.com/softvasco/ledger-core/commit/50e2212bf649a1eeb8d5bed2d017c1a6697d2ecb))
+
+
+### Bug Fixes
+
+* **projections:** stop a slow writer moving the checkpoint back ([1d139b9](https://github.com/softvasco/ledger-core/commit/1d139b91da6f3cdf294970cfebaf0f888e9a9712))
+
 ## [0.11.0](https://github.com/softvasco/ledger-core/compare/v0.10.0...v0.11.0) (2026-12-31)
 
 
